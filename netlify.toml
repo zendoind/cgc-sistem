@@ -1,0 +1,11 @@
+[build]
+  command = "mkdir -p public && cp index.html cotizaciones.css cotizaciones.js public/"
+  publish = "public"
+
+[server]
+  path = "/api/cotizaciones"
+
+[[redirects]]
+  from = "/cotizaciones"
+  to = "/index.html"
+  status = 200

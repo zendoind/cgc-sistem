@@ -1,0 +1,50 @@
+#cotizaciones [hidden], #items [hidden]{display:none}
+.cot-intro{display:flex;justify-content:space-between;align-items:center;gap:18px;padding:23px 25px;margin-bottom:17px;border:1px solid var(--bd);border-left:5px solid var(--or);border-radius:14px;background:linear-gradient(105deg,var(--card),var(--th))}
+.cot-intro h2{font:700 clamp(29px,5vw,40px)/1.1 Georgia,"Times New Roman",serif;letter-spacing:-.02em;color:var(--bl2);margin:5px 0 8px}
+.cot-intro p{margin:0;color:var(--mu)}
+.cot-intro .cot-kicker,.cot-stamp span,.cot-currency{font-size:11px;letter-spacing:.12em;font-weight:900;color:var(--bl2)}
+.cot-kicker span{color:var(--orx);margin:0 .25em}
+.cot-stamp{display:grid;gap:2px;min-width:156px;padding:10px 14px;border:1px solid var(--bd);border-radius:9px;background:var(--card)}
+.cot-stamp strong{color:var(--bl2);font-size:21px;font-weight:900}
+.cot-stamp small{color:var(--mu)}
+.cot-layout{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:16px;align-items:start}
+.cot-fields,.cot-toggle{border:0;padding:0;margin:0;min-width:0}
+#cotizaciones .g{grid-template-columns:repeat(2,minmax(0,1fr))}
+.cot-meta{display:flex;flex-wrap:wrap;gap:4px 16px;color:var(--mu);font-size:13px;margin:10px 0 7px}
+.cot-meta strong{color:var(--tx)}
+.cot-toggle{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0 5px}
+.cot-toggle legend{color:var(--mu);font-size:12.5px;font-weight:700}
+.cot-toggle label{display:flex;align-items:center;gap:8px;border:1px solid var(--bd);border-radius:8px;background:var(--fld);padding:8px 10px;cursor:pointer;line-height:1.25}
+.cot-toggle label:has(:checked){border-color:var(--bl);box-shadow:inset 0 0 0 1px var(--bl);background:var(--th)}
+.cot-toggle input{width:auto;flex:none;margin:0;accent-color:var(--bl)}
+.cot-toggle strong,.cot-toggle small{display:block}
+.cot-toggle strong{font-size:14px;color:var(--tx)}
+.cot-toggle small{margin-top:3px;font-size:11px}
+.cot-coverage{margin:12px 0 8px}
+.cot-coverage .w{margin:5px 0 8px}
+.cot-note{margin:0;padding:8px 10px;border-left:2px solid var(--or);background:var(--fld);color:var(--mu);font-size:13px}
+.cot-contact{display:grid;align-content:start;gap:3px;margin-top:8px;padding:8px 10px;border-left:1px solid var(--bd);color:var(--mu);font-size:13px;font-style:normal;line-height:1.35}
+.cot-contact strong{color:var(--bl2)}
+.cot-linea{margin:12px 0}
+.cot-linea-cab{display:flex;gap:8px;align-items:center;justify-content:space-between;color:var(--bl2)}
+.cot-linea-cab button{font-size:12px;padding:3px 8px}
+.cot-combo{display:flex;align-items:flex-start;gap:8px;padding:8px 10px;margin:8px 0;border:1px solid var(--bd);border-radius:8px;background:var(--card);cursor:pointer}
+.cot-combo:has(:checked){border-color:var(--bl);background:var(--th)}
+.cot-combo input{width:auto;flex:none;margin:3px 0 0}
+.cot-combo strong,.cot-combo small,#cot-cantidad-combinada .w{display:block}
+.cot-combo strong,#cot-cantidad-calculada{color:var(--tx);font-weight:700}
+.cot-combo small{font-size:12px;font-weight:400}
+.cot-linea-total{margin-top:8px;text-align:right;font-size:13px;font-weight:700;color:var(--mu)}
+.cot-linea-total output{margin-left:5px;color:var(--tx)}
+#cotizaciones .cot-summary{display:flex;justify-content:space-between;align-items:center;border-left:5px solid var(--or);margin-bottom:12px}
+.cot-summary div{display:grid;gap:1px}
+.cot-summary div>span{font-size:13px;font-weight:700;color:var(--mu)}
+.cot-summary output{font:400 clamp(25px,4vw,38px)/1.1 Baskerville,"Times New Roman",serif;color:var(--bl2);overflow-wrap:anywhere}
+.cot-currency{border:1px solid var(--bd);border-radius:6px;padding:3px 7px;margin-left:10px}
+#cot-preview{display:block;width:100%;height:auto;margin:13px auto 0;border:1px solid var(--bd);border-radius:8px;background:#fff}
+.cot-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:13px}
+.cot-actions button:disabled,#cot-agregar:disabled{opacity:.6;cursor:default}
+#cot-estado{margin:7px 0 0}
+#cot-estado[data-error]{color:var(--wr);font-weight:700}
+@media(max-width:780px){.cot-layout{grid-template-columns:1fr}.cot-aside{min-width:0}#cot-preview{max-width:540px}}
+@media(max-width:490px){.cot-intro{align-items:flex-start;flex-direction:column;padding:17px}.cot-stamp{width:100%}.cot-toggle{grid-template-columns:1fr}.cot-actions button{flex:1 1 auto}.cot-contact{grid-column:1/-1}}
