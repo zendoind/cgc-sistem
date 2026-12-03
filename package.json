@@ -3,10 +3,15 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "build": "mkdir -p public && cp index.html cotizaciones.css cotizaciones.js cgc-api.js public/",
     "dev": "node scripts/dev-server.mjs",
+    "pages": "npm run build && wrangler pages dev public --port 8788",
     "test": "node --test scripts/test-api.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.120.0"
+  },
+  "devDependencies": {
+    "wrangler": "4.171.0"
   }
 }
