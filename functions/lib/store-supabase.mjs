@@ -29,9 +29,15 @@ const COTIZACION = `
   )
 `;
 
+function detalleError(error) {
+  if (!error) return '';
+  return [error.message, error.details, error.hint, error.code].filter(Boolean).join(' — ');
+}
+
 function traducir(error, accion) {
-  console.error(accion, error?.message || error);
-  const fallo = new Error(`No se pudo ${accion}.`);
+  const detalle = detalleError(error) || String(error);
+  console.error(accion, detalle);
+  const fallo = new Error(`No se pudo ${accion}: ${detalle}`);
   fallo.status = 500;
   throw fallo;
 }
@@ -134,17 +140,17 @@ function cotizacionUi(fila) {
   };
 }
 
-async function clienteId(supabase, nombre, telefono, datos) {
+async function clienteId(supabase, nombre, telefono, datosCliente) {
   const limpio = nombre.trim();
   if (!limpio) return null;
   const tel = telefono.trim();
   const busqueda = await supabase.from('clientes').select('id, datos').eq('nombre_clave', limpio.toLowerCase()).eq('telefono', tel).maybeSingle();
   const existente = datos(busqueda, 'buscar el cliente');
   if (existente) {
-    if (datos && datos !== existente.datos) datos(await supabase.from('clientes').update({ datos }).eq('id', existente.id), 'actualizar el cliente');
+    if (datosCliente && datosCliente !== existente.datos) datos(await supabase.from('clientes').update({ datos: datosCliente }).eq('id', existente.id), 'actualizar el cliente');
     return existente.id;
   }
-  const creado = datos(await supabase.from('clientes').insert({ nombre: limpio, telefono: tel, datos: datos || '' }).select('id').single(), 'crear el cliente');
+  const creado = datos(await supabase.from('clientes').insert({ nombre: limpio, telefono: tel, datos: datosCliente || '' }).select('id').single(), 'crear el cliente');
   return creado.id;
 }
 
