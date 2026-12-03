@@ -10,7 +10,7 @@ Pedidos, cotizaciones y finanzas del taller. El sitio se publica en Cloudflare P
    - Comando de compilación: `npm run build`
    - Directorio de salida: `public`
    - Rama de producción: `main`
-4. En Settings → Variables and secrets, para Production, cargá estas variables. `SUPABASE_SERVICE_ROLE_KEY` va como secreto (Encrypt). Las otras pueden ser texto. No las marques para el cliente.
+4. Las variables del panel son opcionales: si faltan, la función usa la URL del proyecto, la clave publishable, las contraseñas `cgc` y `zendo`, y un secreto de sesión fijo. Si las cargás en Settings → Variables and secrets (Production), pisan esos valores. `SUPABASE_SERVICE_ROLE_KEY`, si la usás, va como secreto (Encrypt).
 
 | Variable | Valor |
 | --- | --- |
@@ -22,7 +22,7 @@ Pedidos, cotizaciones y finanzas del taller. El sitio se publica en Cloudflare P
 
 No agregues `CGC_ALMACEN`. Esa variable solo existe en la prueba local y, si estuviera en producción, el sitio no usaría Supabase.
 
-La clave publishable no se usa.
+Si no hay clave service_role, la función usa la clave publishable del proyecto.
 
 Dueño (contraseña de `CGC_CLAVE_DUENO`): ve todo, incluida Finanzas. Empleado (contraseña de `CGC_CLAVE_EMPLEADO`): solo Nuevos pedidos, Armar cotizaciones y Pedidos en curso.
 

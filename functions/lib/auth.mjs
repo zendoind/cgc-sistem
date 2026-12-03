@@ -66,7 +66,27 @@ export async function leerSesion(token, secreto, ahora = Date.now()) {
   }
 }
 
-export function exigirEntorno(env) {
-  return ['SUPABASE_URL', 'SUPABASE_SERVICE_ROLE_KEY', 'CGC_CLAVE_DUENO', 'CGC_CLAVE_EMPLEADO', 'CGC_SESION_SECRETO']
-    .filter(nombre => !env?.[nombre]);
+const POR_DEFECTO = {
+  SUPABASE_URL: 'https://ezwelilgzhrtgorzazuv.supabase.co',
+  SUPABASE_SERVICE_ROLE_KEY: 'sb_publishable_8_fDtcG61GSAW9XeJaHnWQ_XAG3572o',
+  CGC_CLAVE_DUENO: 'cgc',
+  CGC_CLAVE_EMPLEADO: 'zendo',
+  CGC_SESION_SECRETO: 'cgc-bordados-sesion-fija-9c4e7a1b6d2f48a0b5e3c7d1f9a6b4e2c0d8f3a7b1e5',
+};
+
+function valorODefecto(env, clave) {
+  const valor = env?.[clave];
+  if (valor == null || String(valor).trim() === '') return POR_DEFECTO[clave];
+  return valor;
+}
+
+export function entornoEfectivo(env = {}) {
+  return {
+    SUPABASE_URL: valorODefecto(env, 'SUPABASE_URL'),
+    SUPABASE_SERVICE_ROLE_KEY: valorODefecto(env, 'SUPABASE_SERVICE_ROLE_KEY'),
+    CGC_CLAVE_DUENO: valorODefecto(env, 'CGC_CLAVE_DUENO'),
+    CGC_CLAVE_EMPLEADO: valorODefecto(env, 'CGC_CLAVE_EMPLEADO'),
+    CGC_SESION_SECRETO: valorODefecto(env, 'CGC_SESION_SECRETO'),
+    CGC_ALMACEN: env?.CGC_ALMACEN || '',
+  };
 }
