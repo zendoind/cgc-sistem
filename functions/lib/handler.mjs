@@ -311,7 +311,8 @@ export async function handle(request, { store, env: entorno }) {
     return json({ error: 'No encontrado.' }, 404);
   } catch (error) {
     const status = error.status || 500;
-    if (status >= 500) console.error(error);
-    return json({ error: status >= 500 ? 'No se pudo completar la operación. Probá de nuevo.' : error.message }, status);
+    console.error(error);
+    const detalle = error?.message || String(error);
+    return json({ error: detalle }, status);
   }
 }
