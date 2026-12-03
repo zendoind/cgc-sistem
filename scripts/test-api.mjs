@@ -47,6 +47,19 @@ function cotizacion(solicitud, precio = 1500.5) {
   };
 }
 
+test('sin variables de entorno igual distingue los roles', async () => {
+  const store = createMemoryStore();
+  const malo = await json(await handle(new Request('http://taller.local/api/sesion', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clave: 'otra' }),
+  }), { store, env: {} }));
+  const dueno = await json(await handle(new Request('http://taller.local/api/sesion', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ clave: 'cgc' }),
+  }), { store, env: { SUPABASE_URL: '' } }));
+  assert.equal(malo.status, 401);
+  assert.equal(dueno.cuerpo.rol, 'dueno');
+  assert.equal(dueno.status, 200);
+});
+
 test('la contraseña incorrecta no entra y la correcta distingue los roles', async () => {
   const store = createMemoryStore();
   assert.equal((await json(await llamar(store, '/api/sesion', { method: 'POST', body: { clave: 'otra' } }))).status, 401);

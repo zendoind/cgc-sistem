@@ -1,4 +1,4 @@
-import { compararSecreto, firmarSesion, leerSesion } from './auth.mjs';
+import { compararSecreto, entornoEfectivo, firmarSesion, leerSesion } from './auth.mjs';
 import { fechaONull, hoyTucuman } from './dinero.mjs';
 
 const ESTADOS = new Set(['Pendiente', 'En taller', 'Listo', 'Entregado', 'Cancelado']);
@@ -197,15 +197,13 @@ async function sesionDe(request, env) {
   return leerSesion(token, env.CGC_SESION_SECRETO);
 }
 
-export async function handle(request, { store, env }) {
+export async function handle(request, { store, env: entorno }) {
+  const env = entornoEfectivo(entorno);
   const url = new URL(request.url);
   let ruta = url.pathname;
   if (ruta.length > 1 && ruta.endsWith('/')) ruta = ruta.slice(0, -1);
 
   try {
-    if (!env.CGC_CLAVE_DUENO || !env.CGC_CLAVE_EMPLEADO || !env.CGC_SESION_SECRETO) {
-      return json({ error: 'Faltan las contraseñas en la configuración del sitio.' }, 503);
-    }
     if (ruta === '/api/salud' && request.method === 'GET') return json({ ok: true });
     if (ruta === '/api/sesion' && request.method === 'POST') {
       const cuerpo = await leerCuerpo(request);
