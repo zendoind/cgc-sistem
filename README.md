@@ -1,24 +1,38 @@
 # CGC Bordados
 
-Pedidos, cotizaciones y finanzas del taller. La página se publica en Netlify y los datos viven en Supabase. El navegador no se conecta a la base: habla con `/api` en Netlify, y esa función usa la clave secreta de Supabase.
+Pedidos, cotizaciones y finanzas del taller. El sitio se publica en Cloudflare Pages. El navegador no se conecta a Supabase: llama a `/api`, y esa función (Cloudflare Pages Function) usa la clave secreta.
 
-## Antes de publicar
+## Publicar en Cloudflare Pages
 
-1. En el SQL Editor del proyecto **cgc bordados** (`https://ezwelilgzhrtgorzazuv.supabase.co`), ejecutá el archivo completo `supabase/migrations/20261203220000_esquema_cgc.sql`. El proyecto tiene que estar vacío. No hace falta crear usuarios en Authentication.
-2. En Netlify → Site configuration → Environment variables, cargá estas variables y volvé a desplegar el sitio (Deploys → Trigger deploy). Las funciones las leen en el servidor. No las marques como expuestas al navegador.
+1. La migración `supabase/migrations/20261203220000_esquema_cgc.sql` ya está aplicada en el proyecto **cgc bordados**.
+2. En Cloudflare, Workers y Pages → Create → Pages → Connect to Git → repositorio `zendoind/cgc-sistem`.
+3. Configuración de compilación:
+   - Comando de compilación: `npm run build`
+   - Directorio de salida: `public`
+   - Rama de producción: `main`
+4. En Settings → Variables and secrets, para Production, cargá estas variables. `SUPABASE_SERVICE_ROLE_KEY` va como secreto (Encrypt). Las otras pueden ser texto. No las marques para el cliente.
 
 | Variable | Valor |
 | --- | --- |
 | `SUPABASE_URL` | `https://ezwelilgzhrtgorzazuv.supabase.co` |
-| `SUPABASE_SERVICE_ROLE_KEY` | Clave **service_role** o **secret** de Supabase → Project Settings → API Keys. No es la publishable ni la anon. |
+| `SUPABASE_SERVICE_ROLE_KEY` | Clave **service_role** o **secret** de Supabase → Project Settings → API Keys. Secreto cifrado. |
 | `CGC_CLAVE_DUENO` | `cgc` |
 | `CGC_CLAVE_EMPLEADO` | `zendo` |
-| `CGC_SESION_SECRETO` | Un texto largo y aleatorio, por ejemplo el resultado de `openssl rand -base64 32`. Si lo cambiás, hay que volver a entrar. |
+| `CGC_SESION_SECRETO` | Un texto largo y aleatorio (`openssl rand -base64 32`). Si lo cambiás, hay que volver a entrar. |
 
-La clave publishable (`sb_publishable_…`) no se usa. No la pongas en el sitio.
+No agregues `CGC_ALMACEN`. Esa variable solo existe en la prueba local y, si estuviera en producción, el sitio no usaría Supabase.
 
-Dueño (Walt, contraseña de `CGC_CLAVE_DUENO`): ve todo, incluida Finanzas. Empleado (contraseña de `CGC_CLAVE_EMPLEADO`): solo Nuevos pedidos, Armar cotizaciones y Pedidos en curso.
+La clave publishable no se usa.
+
+Dueño (contraseña de `CGC_CLAVE_DUENO`): ve todo, incluida Finanzas. Empleado (contraseña de `CGC_CLAVE_EMPLEADO`): solo Nuevos pedidos, Armar cotizaciones y Pedidos en curso.
 
 ## Probar en esta computadora
 
-`npm test` revisa la lógica contra una base en memoria. `npm run dev` abre el sitio en http://127.0.0.1:4173 con las mismas contraseñas, sin tocar Supabase.
+`npm test` revisa la lógica contra una base en memoria. `npm run pages` levanta Cloudflare Pages en local (`http://127.0.0.1:8788`) también en memoria, sin escribir en Supabase. Hace falta un archivo `.dev.vars` en la raíz:
+
+```
+CGC_ALMACEN=memoria
+CGC_CLAVE_DUENO=cgc
+CGC_CLAVE_EMPLEADO=zendo
+CGC_SESION_SECRETO=solo-desarrollo-local
+```

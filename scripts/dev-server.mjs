@@ -1,8 +1,8 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize } from 'node:path';
-import { handle } from '../netlify/functions/lib/handler.mjs';
-import { createMemoryStore } from '../netlify/functions/lib/store-memory.mjs';
+import { handle } from '../functions/lib/handler.mjs';
+import { createMemoryStore } from '../functions/lib/store-memory.mjs';
 
 const store = createMemoryStore();
 const env = {

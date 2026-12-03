@@ -191,7 +191,7 @@ function soloDueno(sesion) {
   if (sesion.rol !== 'dueno') fallar('Esta sección es solo para el dueño.', 403);
 }
 
-function sesionDe(request, env) {
+async function sesionDe(request, env) {
   const encabezado = request.headers.get('authorization') || '';
   const token = encabezado.toLowerCase().startsWith('bearer ') ? encabezado.slice(7).trim() : '';
   return leerSesion(token, env.CGC_SESION_SECRETO);
@@ -204,20 +204,20 @@ export async function handle(request, { store, env }) {
 
   try {
     if (!env.CGC_CLAVE_DUENO || !env.CGC_CLAVE_EMPLEADO || !env.CGC_SESION_SECRETO) {
-      return json({ error: 'Falta configurar las contraseñas en Netlify.' }, 503);
+      return json({ error: 'Faltan las contraseñas en la configuración del sitio.' }, 503);
     }
     if (ruta === '/api/salud' && request.method === 'GET') return json({ ok: true });
     if (ruta === '/api/sesion' && request.method === 'POST') {
       const cuerpo = await leerCuerpo(request);
       const clave = String(cuerpo.clave ?? '');
-      const rol = compararSecreto(clave, env.CGC_CLAVE_DUENO)
+      const rol = await compararSecreto(clave, env.CGC_CLAVE_DUENO)
         ? 'dueno'
-        : compararSecreto(clave, env.CGC_CLAVE_EMPLEADO) ? 'empleado' : null;
+        : await compararSecreto(clave, env.CGC_CLAVE_EMPLEADO) ? 'empleado' : null;
       if (!rol) return json({ error: 'Contraseña incorrecta.' }, 401);
-      return json({ token: firmarSesion(rol, env.CGC_SESION_SECRETO), rol, nombre: rol === 'dueno' ? 'Walt' : 'Equipo' });
+      return json({ token: await firmarSesion(rol, env.CGC_SESION_SECRETO), rol, nombre: rol === 'dueno' ? 'Walt' : 'Equipo' });
     }
 
-    const sesion = sesionDe(request, env);
+    const sesion = await sesionDe(request, env);
     if (!sesion) return json({ error: 'Tenés que ingresar de nuevo.' }, 401);
 
     if (ruta === '/api/datos' && request.method === 'GET') {

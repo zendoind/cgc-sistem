@@ -150,7 +150,8 @@ async function clienteId(supabase, nombre, telefono, datos) {
 
 export function createSupabaseStore({ url, serviceRoleKey }) {
   const supabase = createClient(url, serviceRoleKey, {
-    auth: { persistSession: false, autoRefreshToken: false },
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    global: { fetch },
   });
 
   async function leerPedido(numero) {

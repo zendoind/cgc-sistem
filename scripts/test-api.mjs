@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
-import { handle } from '../netlify/functions/lib/handler.mjs';
-import { createMemoryStore } from '../netlify/functions/lib/store-memory.mjs';
+import { handle } from '../functions/lib/handler.mjs';
+import { createMemoryStore } from '../functions/lib/store-memory.mjs';
 
 const env = {
   CGC_CLAVE_DUENO: 'cgc',
