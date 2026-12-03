@@ -1,6 +1,6 @@
 const byId = id => document.getElementById(`cot-${id}`);
 const form = byId('form');
-const lineas = byId('lineas');
+const prendas = byId('prendas');
 const preview = byId('preview');
 const direccionTaller = byId('direccion').textContent;
 const whatsappTaller = byId('whatsapp').textContent;
@@ -10,7 +10,9 @@ const ubicaciones = new Map([
   ['Espalda', 'la espalda'], ['Manga izquierda', 'la manga izquierda'], ['Manga derecha', 'la manga derecha'],
   ['Frente de gorra', 'el frente de la gorra'], ['Lateral de gorra', 'el lateral de la gorra'], ['Nuca', 'la nuca'], ['Otro', ''],
 ]);
+const tiposPrenda = ['Remera', 'Chomba', 'Gorra', 'Delantal', 'Musculosa', 'Buzo'];
 const fechaLocal = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Tucuman', day: '2-digit', month: '2-digit', year: 'numeric' });
+const fechaIso = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Argentina/Tucuman' });
 const formatoMonto = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 2 });
 const formatoMedida = new Intl.NumberFormat('es-AR', { maximumFractionDigits: 1 });
 const pesos = centavos => `$${formatoMonto.format(centavos / 100)}`;
@@ -18,85 +20,174 @@ const cantidad = input => Math.max(0, Math.trunc(input.valueAsNumber || 0));
 const centavos = input => Math.max(0, Math.round((input.valueAsNumber || 0) * 100));
 let emitida;
 let solicitud;
+let editando = false;
 let logo;
-let identificadorLinea = 0;
+let identificador = 0;
 
-function agregarLinea(enfocar = false) {
-  const identificador = `cot-bordado-${++identificadorLinea}`;
-  const linea = document.createElement('div');
-  linea.className = 'bd cot-linea';
-  linea.innerHTML = `
+function htmlLinea() {
+  const id = `cot-bordado-${++identificador}`;
+  return `<div class="bd cot-linea">
     <div class="cot-linea-cab"><strong></strong><button type="button" class="s" data-quitar>Quitar</button></div>
-    <div data-combinada hidden><label class="cot-combo"><input type="checkbox" data-campo="incluyePrenda" aria-describedby="${identificador}-incluye-ayuda" disabled><span><strong>Incluir la prenda en este precio</strong><small id="${identificador}-incluye-ayuda">Un solo precio unitario por la prenda y este bordado.</small></span></label></div>
+    <div data-combinada hidden><label class="cot-combo"><input type="checkbox" data-campo="incluyePrenda" disabled><span><strong>Incluir la prenda en este precio</strong><small>Un solo precio unitario por la prenda y este bordado.</small></span></label></div>
     <div class="g">
-      <div><label for="${identificador}-ubicacion">Ubicación</label><select id="${identificador}-ubicacion" data-campo="ubicacion">${[...ubicaciones.keys()].map(zona => `<option>${zona}</option>`).join('')}</select></div>
-      <div data-manual hidden><label for="${identificador}-otra">Especificá la ubicación</label><input id="${identificador}-otra" data-campo="otra" maxlength="80" placeholder="Ej. Bolsillo lateral" required disabled></div>
-      <div><label for="${identificador}-tamano">Tamaño (cm)</label><input id="${identificador}-tamano" data-campo="tamano" type="number" min="0.1" max="999" step="0.1" placeholder="Ej. 8" required></div>
-      <div><label for="${identificador}-cantidad" data-etiqueta-cantidad>Cantidad de bordados</label><input id="${identificador}-cantidad" data-campo="cantidad" type="number" min="1" max="99999" value="1" required></div>
-      <div><label for="${identificador}-precio" data-etiqueta-precio>Precio por bordado ($)</label><input id="${identificador}-precio" data-campo="precio" type="number" min="0" max="9999999.99" step="0.01" value="0" required></div>
+      <div><label for="${id}-ubicacion">Ubicación</label><select id="${id}-ubicacion" data-campo="ubicacion">${[...ubicaciones.keys()].map(zona => `<option>${zona}</option>`).join('')}</select></div>
+      <div data-manual hidden><label for="${id}-otra">Especificá la ubicación</label><input id="${id}-otra" data-campo="otra" maxlength="80" placeholder="Ej. Bolsillo lateral" required disabled></div>
+      <div><label for="${id}-tamano">Tamaño (cm)</label><input id="${id}-tamano" data-campo="tamano" type="number" min="0.1" max="999" step="0.1" placeholder="Ej. 8" required></div>
+      <div><label for="${id}-cantidad" data-etiqueta-cantidad>Cantidad de bordados</label><input id="${id}-cantidad" data-campo="cantidad" type="number" min="1" max="99999" value="1" required></div>
+      <div><label for="${id}-precio" data-etiqueta-precio>Precio por bordado ($)</label><input id="${id}-precio" data-campo="precio" type="number" min="0" max="9999999.99" step="0.01" value="0" required></div>
     </div>
-    <div class="cot-linea-total">Subtotal <output>$0</output></div>`;
-  lineas.append(linea);
+    <div class="cot-linea-total">Subtotal <output>$0</output></div>
+  </div>`;
+}
+
+function agregarPrenda(enfocar = false) {
+  const id = ++identificador;
+  const tarjeta = document.createElement('div');
+  tarjeta.className = 'card cot-prenda';
+  tarjeta.dataset.prenda = '';
+  tarjeta.innerHTML = `
+    <div class="cot-linea-cab"><h2>Prenda</h2><button type="button" class="s" data-quitar-prenda>Quitar prenda</button></div>
+    <fieldset class="cot-toggle"><legend>¿Quién provee la prenda?</legend>
+      <label><input type="radio" name="cot-tipo-${id}" value="tercero" checked><span><strong>Prenda de tercero</strong><small>La trae el cliente</small></span></label>
+      <label><input type="radio" name="cot-tipo-${id}" value="propia"><span><strong>Fabricación propia</strong><small>La provee CGC Bordados</small></span></label>
+    </fieldset>
+    <div class="g">
+      <div><label for="cot-prenda-${id}">Tipo de prenda</label><select id="cot-prenda-${id}" data-campo="prenda">${tiposPrenda.map(tipo => `<option>${tipo}</option>`).join('')}<option value="otro">Otro</option></select></div>
+      <div data-cantidad-manual><label for="cot-cantidad-${id}">Cantidad de prendas</label><input id="cot-cantidad-${id}" data-campo="cantidad" type="number" value="1" required min="1" max="99999"></div>
+      <div data-cantidad-combinada hidden><label>Cantidad de prendas</label><output data-cantidad-calculada></output><small class="w">Se calcula a partir de las líneas que incluyen la prenda.</small></div>
+    </div>
+    <div data-prenda-manual hidden><label for="cot-otra-${id}">Especificá el tipo de prenda</label><input id="cot-otra-${id}" data-campo="otraPrenda" maxlength="80" placeholder="Ej. Campera softshell" required disabled></div>
+    <div data-tercero class="cot-coverage"><label for="cot-seguro-${id}">Cobertura por unidad ($)</label><input id="cot-seguro-${id}" data-campo="seguro" type="number" value="0" min="0" max="9999999.99" step="0.01"><p class="w">Es un respaldo por cada prenda. No se suma al importe a abonar.</p><p class="cot-note">${avisoCobertura}</p></div>
+    <div data-propia class="g" hidden>
+      <div><label for="cot-color-${id}">Color (opcional)</label><input id="cot-color-${id}" data-campo="color" maxlength="60" placeholder="Ej. Negro" disabled></div>
+      <div><label for="cot-talle-${id}">Talles (opcional)</label><select id="cot-talle-${id}" data-campo="talle" disabled><option value="">Sin especificar</option><option>S-M-L-XL-XXL</option><option>TALLES ESPECIALES</option><option>S AL 4XL</option></select></div>
+    </div>
+    <label for="cot-obs-${id}">Observaciones de la prenda</label><textarea id="cot-obs-${id}" data-campo="obs" rows="2" maxlength="200" placeholder="Detalles para el cliente (opcional)"></textarea>
+    <div data-lineas></div>
+    <button type="button" class="s" data-agregar-linea>+ Agregar bordado</button>`;
+  prendas.append(tarjeta);
+  agregarLinea(tarjeta, enfocar);
   actualizar();
-  if (enfocar) linea.querySelector('select').focus();
+  if (enfocar) tarjeta.querySelector('select').focus();
+}
+
+function agregarLinea(tarjeta, enfocar = false) {
+  const contenedor = tarjeta.querySelector('[data-lineas]');
+  const linea = document.createElement('div');
+  linea.innerHTML = htmlLinea();
+  const nodo = linea.firstElementChild;
+  contenedor.append(nodo);
+  actualizar();
+  if (enfocar) nodo.querySelector('select').focus();
 }
 
 function mostrar(contenedor, visible) {
+  if (!contenedor) return;
   contenedor.hidden = !visible;
-  contenedor.querySelectorAll('input, select').forEach(control => { control.disabled = !visible; });
+  contenedor.querySelectorAll('input, select, textarea').forEach(control => { control.disabled = !visible; });
 }
 
-function leerBorrador() {
-  const texto = id => byId(id).value.trim();
-  const propia = form.elements['cot-tipo'].value === 'propia';
-  const otraPrenda = byId('prenda').value === 'otro';
-  mostrar(byId('prenda-manual'), otraPrenda);
-  mostrar(byId('propia'), propia);
-  mostrar(byId('tercero'), !propia);
-  const nombrePrenda = (otraPrenda ? texto('otra-prenda') : texto('prenda')) || 'Prenda por definir';
-  const matriz = centavos(byId('matriz'));
+function leerPrenda(tarjeta, indice) {
+  const campo = clave => tarjeta.querySelector(`[data-campo="${clave}"]`);
+  const propia = tarjeta.querySelector('input[type="radio"]:checked')?.value === 'propia';
+  const otraPrenda = campo('prenda').value === 'otro';
+  mostrar(tarjeta.querySelector('[data-prenda-manual]'), otraPrenda);
+  mostrar(tarjeta.querySelector('[data-propia]'), propia);
+  mostrar(tarjeta.querySelector('[data-tercero]'), !propia);
+  const nombrePrenda = (otraPrenda ? campo('otraPrenda').value.trim() : campo('prenda').value.trim()) || 'Prenda por definir';
   const filas = [];
-  [...lineas.children].forEach((linea, indice) => {
-    const campo = clave => linea.querySelector(`[data-campo="${clave}"]`);
-    const ubicacion = campo('ubicacion').value;
+  const lineas = [];
+  [...tarjeta.querySelectorAll('.cot-linea')].forEach((linea, numero) => {
+    const dato = clave => linea.querySelector(`[data-campo="${clave}"]`);
+    const ubicacion = dato('ubicacion').value;
     const manual = ubicacion === 'Otro';
     mostrar(linea.querySelector('[data-manual]'), manual);
     mostrar(linea.querySelector('[data-combinada]'), propia);
-    const incluyePrenda = propia && campo('incluyePrenda').checked;
-    linea.querySelector('.cot-linea-cab strong').textContent = `${incluyePrenda ? 'Prenda con bordado' : 'Bordado'} ${indice + 1}`;
+    const incluyePrenda = propia && dato('incluyePrenda').checked;
+    linea.querySelector('.cot-linea-cab strong').textContent = `${incluyePrenda ? 'Prenda con bordado' : 'Bordado'} ${numero + 1}`;
     linea.querySelector('[data-etiqueta-cantidad]').textContent = incluyePrenda ? 'Cantidad de prendas bordadas' : 'Cantidad de bordados';
     linea.querySelector('[data-etiqueta-precio]').textContent = incluyePrenda ? 'Precio por prenda con bordado ($)' : 'Precio por bordado ($)';
     const quitar = linea.querySelector('[data-quitar]');
-    quitar.hidden = lineas.children.length === 1;
-    quitar.setAttribute('aria-label', `Quitar bordado ${indice + 1}`);
-    const zona = manual ? campo('otra').value.trim() : ubicacion;
-    const tamano = campo('tamano').valueAsNumber;
-    const unidades = cantidad(campo('cantidad'));
-    const precio = centavos(campo('precio'));
+    quitar.hidden = tarjeta.querySelectorAll('.cot-linea').length === 1;
+    const zona = manual ? dato('otra').value.trim() : ubicacion;
+    const tamano = dato('tamano').valueAsNumber;
+    const unidades = cantidad(dato('cantidad'));
+    const precio = centavos(dato('precio'));
     linea.querySelector('output').textContent = pesos(unidades * precio);
-    const descripcion = incluyePrenda
+    const descripcionBase = incluyePrenda
       ? `${nombrePrenda} con bordado${zona ? ` en ${ubicaciones.get(ubicacion) || zona}` : ' (ubicación por definir)'}`
       : `Bordado · ${zona || 'Ubicación por definir'}`;
-    filas.push({ descripcion: `${descripcion}${tamano > 0 ? ` (hasta ${formatoMedida.format(tamano)} cm)` : ''}`, unidades, precio, incluyePrenda });
+    const descripcion = `${descripcionBase}${tamano > 0 ? ` (hasta ${formatoMedida.format(tamano)} cm)` : ''}`;
+    filas.push({ descripcion, unidades, precio, incluyePrenda });
+    lineas.push({
+      ubicacion: zona,
+      tamano: tamano > 0 ? tamano : null,
+      cantidad: unidades,
+      precio: precio / 100,
+      incluyePrenda,
+      descripcion,
+    });
   });
   const combinadas = filas.filter(fila => fila.incluyePrenda);
-  const cantidadPrendas = combinadas.length ? combinadas.reduce((suma, fila) => suma + fila.unidades, 0) : cantidad(byId('cantidad'));
-  mostrar(byId('cantidad-manual'), !combinadas.length);
-  byId('cantidad-combinada').hidden = !combinadas.length;
-  byId('cantidad-calculada').textContent = formatoMonto.format(cantidadPrendas);
-  byId('agregar').disabled = lineas.children.length >= 20;
-  filas.push({ descripcion: 'Matriz / digitalización', unidades: 1, precio: matriz });
+  const cantidadPrendas = combinadas.length ? combinadas.reduce((suma, fila) => suma + fila.unidades, 0) : cantidad(campo('cantidad'));
+  mostrar(tarjeta.querySelector('[data-cantidad-manual]'), !combinadas.length);
+  const combinada = tarjeta.querySelector('[data-cantidad-combinada]');
+  combinada.hidden = !combinadas.length;
+  tarjeta.querySelector('[data-cantidad-calculada]').textContent = formatoMonto.format(cantidadPrendas);
+  tarjeta.querySelector('h2').textContent = `Prenda ${indice + 1}`;
+  const quitarPrenda = tarjeta.querySelector('[data-quitar-prenda]');
+  quitarPrenda.hidden = prendas.children.length === 1;
   return {
-    fecha: fechaLocal.format(new Date()), propia, nombrePrenda, cantidadPrendas, filas,
-    total: filas.reduce((suma, fila) => suma + fila.unidades * fila.precio, 0),
-    cliente: texto('cliente'), telefono: texto('tel'), datos: texto('datos'),
-    observaciones: texto('obs'), seguro: propia ? 0 : centavos(byId('seguro')),
-    color: propia ? texto('color') : '', talle: propia ? texto('talle') : '',
+    propia, nombrePrenda, cantidadPrendas, filas, lineas,
+    observaciones: campo('obs').value.trim(),
+    seguro: propia ? 0 : centavos(campo('seguro')),
+    seguroPesos: propia ? 0 : centavos(campo('seguro')) / 100,
+    color: propia ? campo('color').value.trim() : '',
+    talle: propia ? campo('talle').value.trim() : '',
+  };
+}
+
+function leerBorrador() {
+  const lista = [...prendas.children].map(leerPrenda);
+  const filas = [];
+  for (const prenda of lista) {
+    const detalle = [prenda.color && `Color: ${prenda.color}`, prenda.talle && `Talles: ${prenda.talle}`, prenda.observaciones].filter(Boolean).join(' · ');
+    filas.push({
+      titulo: true,
+      descripcion: `${prenda.nombrePrenda} · ${prenda.cantidadPrendas} u · ${prenda.propia ? 'Fabricación propia' : 'Prenda de tercero'}${detalle ? ` · ${detalle}` : ''}`,
+    });
+    filas.push(...prenda.filas);
+  }
+  const matriz = centavos(byId('matriz'));
+  filas.push({ descripcion: 'Matriz / digitalización', unidades: 1, precio: matriz, incluyePrenda: false });
+  byId('agregar-prenda').disabled = lista.length >= 10;
+  const costo = byId('costo').value === '' ? null : Math.max(0, byId('costo').valueAsNumber || 0);
+  return {
+    fecha: emitida?.fecha || fechaLocal.format(new Date()),
+    fechaISO: emitida?.fechaISO || fechaIso.format(new Date()),
+    prendas: lista,
+    filas,
+    total: filas.reduce((suma, fila) => suma + (fila.titulo ? 0 : fila.unidades * fila.precio), 0),
+    cliente: byId('cliente').value.trim(),
+    telefono: byId('tel').value.trim(),
+    datos: byId('datos').value.trim(),
+    matrizPesos: matriz / 100,
+    costoEstimado: costo,
+    numero: emitida?.numero,
   };
 }
 
 function actualizar() {
-  const datos = emitida || leerBorrador();
+  if (!prendas) return;
+  const datos = emitida && !editando ? { ...emitida, fecha: emitida.fecha } : leerBorrador();
+  if (emitida && !editando) {
+    byId('fecha').textContent = emitida.fecha;
+    byId('numero').textContent = `N° ${emitida.numero}`;
+    byId('total').textContent = pesos(emitida.total);
+    preview.setAttribute('aria-label', `Vista previa de la cotización N° ${emitida.numero} de CGC Bordados. Total a abonar: ${pesos(emitida.total)}.`);
+    dibujar(emitida);
+    return;
+  }
   byId('fecha').textContent = datos.fecha;
   byId('numero').textContent = datos.numero ? `N° ${datos.numero}` : 'Sin emitir';
   byId('total').textContent = pesos(datos.total);
@@ -121,6 +212,7 @@ function dibujar(datos) {
   const editorial = 'Georgia, "Times New Roman", serif';
   const tipografiaImporte = 'Baskerville, "Times New Roman", serif';
   const fuente = (tamano, peso, familia = tipografia, estilo = 'normal') => { contexto.font = `${estilo} ${peso} ${tamano}px ${familia}`; };
+  let altoSeguro = 0;
 
   function componer(medir) {
     let altura = 0;
@@ -140,9 +232,9 @@ function dibujar(datos) {
       const tamano = estilo.tamano || 19;
       const paso = Math.ceil(tamano * 1.36);
       fuente(tamano, estilo.peso || 400, estilo.familia);
-      for (const parte of valor.split('\n')) {
+      for (const parte of String(valor).split('\n')) {
         let linea = '';
-        for (const palabra of parte.trim().split(/\s+/u)) {
+        for (const palabra of parte.trim().split(/\s+/u).filter(Boolean)) {
           const siguiente = linea ? `${linea} ${palabra}` : palabra;
           if (contexto.measureText(siguiente).width <= limite) { linea = siguiente; continue; }
           if (linea) { escribir(linea, izquierda, arriba, estilo); arriba += paso; linea = ''; }
@@ -161,7 +253,6 @@ function dibujar(datos) {
       return arriba;
     };
     const epigrafe = (texto, arriba) => escribir(texto, margen, arriba, { tamano: 14, peso: 700, color: azul });
-
     caja(0, 0, ancho, 136, marino);
     caja(0, 136, ancho, 3, naranja);
     if (!medir && logo) {
@@ -176,7 +267,6 @@ function dibujar(datos) {
     escribir('CGC Bordados', marca, 24, { tamano: 37, peso: 700, color: '#fff', familia: editorial });
     escribir('Producción de indumentaria y bordado industrial', marca, 72, { tamano: 18, color: '#e4eefc' });
     escribir('San Miguel de Tucumán', marca, 99, { tamano: 15, color: '#e4eefc' });
-
     const inicioDatos = 166;
     const separadorDatos = derecha - 226;
     const anchoDestinatario = separadorDatos - margen - 24;
@@ -199,17 +289,30 @@ function dibujar(datos) {
     altura = finDatos + 35;
     epigrafe('DETALLE DEL PEDIDO', altura);
     altura += 23;
-    altura = parrafo(`${datos.nombrePrenda} · ${datos.cantidadPrendas} u`, margen, altura, cuerpo, { tamano: 22, peso: 750 });
-    altura = parrafo(datos.propia ? 'Prenda de fabricación propia' : 'Servicio de bordado · Prenda provista por el cliente', margen, altura, cuerpo, { tamano: 17, color: tenue });
-    const detalle = [datos.color && `Color: ${datos.color}`, datos.talle && `Talles: ${datos.talle}`, datos.observaciones].filter(Boolean).join('\n');
-    if (detalle) altura = parrafo(detalle, margen, altura, cuerpo, { tamano: 17, color: tenue });
+    const resumen = datos.prendas.length === 1
+      ? `${datos.prendas[0].nombrePrenda} · ${datos.prendas[0].cantidadPrendas} u`
+      : `${datos.prendas.length} prendas en el mismo presupuesto`;
+    altura = parrafo(resumen, margen, altura, cuerpo, { tamano: 22, peso: 750 });
+    const tipos = [...new Set(datos.prendas.map(prenda => prenda.propia ? 'Prenda de fabricación propia' : 'Servicio de bordado · Prenda provista por el cliente'))];
+    altura = parrafo(tipos.join('\n'), margen, altura, cuerpo, { tamano: 17, color: tenue });
     altura += 19;
-
     const columnas = [[margen + 14, 'Descripción'], [margen + 402, 'Cant.'], [margen + 539, 'P. unitario'], [derecha - 14, 'Subtotal']];
     caja(margen, altura, cuerpo, 43, fondo);
     columnas.forEach(([inicio, etiqueta], indice) => escribir(etiqueta, inicio, altura + 11, { tamano: 15, peso: 800, color: azul, alinear: indice ? 'right' : 'left' }));
     altura += 43;
     for (const fila of datos.filas) {
+      if (fila.titulo) {
+        altura += 8;
+        const finTitulo = medir
+          ? parrafo(fila.descripcion, margen + 12, altura + 8, cuerpo - 24, { tamano: 16, peso: 800, color: marino })
+          : altura + (fila.altoTitulo || 32);
+        const altoTitulo = Math.max(32, (medir ? finTitulo : altura + fila.altoTitulo) - altura);
+        if (medir) fila.altoTitulo = altoTitulo;
+        caja(margen, altura, cuerpo, fila.altoTitulo || altoTitulo, '#fff7ed');
+        if (!medir) parrafo(fila.descripcion, margen + 12, altura + 8, cuerpo - 24, { tamano: 16, peso: 800, color: marino });
+        altura += fila.altoTitulo || altoTitulo;
+        continue;
+      }
       const top = altura + 12;
       const fin = parrafo(fila.descripcion, columnas[0][0], top, 304, { tamano: 17, peso: 650 });
       [formatoMonto.format(fila.unidades), pesos(fila.precio), pesos(fila.unidades * fila.precio)].forEach((valor, indice) => {
@@ -224,28 +327,36 @@ function dibujar(datos) {
     escribir('TOTAL A ABONAR · ARS', margen + 20, altura + 25, { tamano: 16, peso: 700, color: '#e4eefc' });
     escribir(pesos(datos.total), derecha - 18, altura + 12, { tamano: 38, color: '#fff', alinear: 'right', familia: tipografiaImporte });
     altura += 94;
-
-    if (!datos.propia) {
-      const estiloAviso = { tamano: 16, color: tenue };
-      const posicionAviso = altura + 69;
-      const fin = medir ? parrafo(avisoCobertura, margen + 17, posicionAviso, cuerpo - 34, estiloAviso) : finAvisoCobertura;
-      if (medir) finAvisoCobertura = fin;
-      caja(margen, altura, cuerpo, fin - altura + 12, '#fff7ed');
-      caja(margen, altura, 3, fin - altura + 12, naranja);
+    const terceros = datos.prendas.filter(prenda => !prenda.propia);
+    if (terceros.length) {
+      const textoSeguro = `${terceros.map(prenda => `${prenda.nombrePrenda}: ${pesos(prenda.seguro)} por unidad`).join('\n')}\n${avisoCobertura}`;
+      if (medir) {
+        const fin = parrafo(textoSeguro, margen + 17, altura + 40, cuerpo - 34, { tamano: 16, color: tenue });
+        altoSeguro = fin - altura + 16;
+      }
+      caja(margen, altura, cuerpo, altoSeguro, '#fff7ed');
+      caja(margen, altura, 3, altoSeguro, naranja);
       escribir('COBERTURA DE RESPALDO · NO SE COBRA', margen + 17, altura + 13, { tamano: 14, peso: 750, color: '#874100' });
-      escribir(`${pesos(datos.seguro)} por unidad`, margen + 17, altura + 36, { tamano: 19, peso: 700 });
-      if (!medir) parrafo(avisoCobertura, margen + 17, posicionAviso, cuerpo - 34, estiloAviso);
-      altura = fin + 34;
+      if (!medir) parrafo(textoSeguro, margen + 17, altura + 40, cuerpo - 34, { tamano: 16, color: tenue });
+      altura += altoSeguro + 22;
     }
     epigrafe('CONDICIONES', altura);
     altura += 25;
     altura = parrafo('• Validez: 5 días desde la emisión.\n• Seña del 50% para iniciar la producción. Saldo contra entrega.\n• Hilos de poliéster industriales.', margen, altura, cuerpo, { tamano: 17, color: tenue });
     altura += 18;
-    escribir(datos.propia ? 'Prenda de fabricación propia:' : '¿Qué es una prenda de tercero?', margen, altura, { tamano: 17, peso: 800 });
-    altura += 25;
-    altura = parrafo(datos.propia
-      ? 'La prenda es provista por CGC Bordados. Por lo tanto, no aplica seguro de prenda de tercero.'
-      : 'Es la prenda que el cliente entrega al taller para ser bordada. CGC Bordados cuenta con un seguro de reposición en efectivo ante daños accidentales de fábrica o máquina. El valor del seguro no se cobra como ítem adicional dentro del presupuesto: actúa exclusivamente como respaldo del taller para cubrir imprevistos sobre la prenda del cliente.', margen, altura, cuerpo, { tamano: 16, color: tenue });
+    const hayPropia = datos.prendas.some(prenda => prenda.propia);
+    const hayTercero = terceros.length > 0;
+    if (hayPropia) {
+      escribir('Prenda de fabricación propia:', margen, altura, { tamano: 17, peso: 800 });
+      altura += 25;
+      altura = parrafo('La prenda es provista por CGC Bordados. Por lo tanto, no aplica seguro de prenda de tercero.', margen, altura, cuerpo, { tamano: 16, color: tenue });
+      altura += 12;
+    }
+    if (hayTercero) {
+      escribir('¿Qué es una prenda de tercero?', margen, altura, { tamano: 17, peso: 800 });
+      altura += 25;
+      altura = parrafo('Es la prenda que el cliente entrega al taller para ser bordada. CGC Bordados cuenta con un seguro de reposición en efectivo ante daños accidentales de fábrica o máquina. El valor del seguro no se cobra como ítem adicional dentro del presupuesto: actúa exclusivamente como respaldo del taller para cubrir imprevistos sobre la prenda del cliente.', margen, altura, cuerpo, { tamano: 16, color: tenue });
+    }
     altura += 20;
     caja(0, altura, ancho, 98, fondo);
     caja(margen, altura, cuerpo, 1, borde);
@@ -255,10 +366,10 @@ function dibujar(datos) {
     return altura + 98;
   }
 
-  let finAvisoCobertura;
   const alto = componer(true);
   preview.width = ancho * 2;
   preview.height = alto * 2;
+  contexto.setTransform(1, 0, 0, 1, 0, 0);
   contexto.scale(2, 2);
   contexto.textBaseline = 'top';
   contexto.fillStyle = '#fff';
@@ -270,6 +381,48 @@ function estado(mensaje, error = false) {
   const salida = byId('estado');
   salida.textContent = mensaje;
   salida.toggleAttribute('data-error', error);
+}
+
+function mostrarAcciones(emitido) {
+  byId('descargar').hidden = !emitido || editando;
+  byId('editar').hidden = !emitido || editando;
+  byId('nueva').hidden = !emitido;
+  byId('exportar').textContent = !emitido ? 'Emitir cotización' : editando ? 'Guardar cambios' : 'Emitir cotización';
+  byId('exportar').hidden = Boolean(emitido && !editando);
+}
+
+function payload(borrador) {
+  return {
+    solicitud,
+    fecha: borrador.fechaISO,
+    cliente: borrador.cliente,
+    telefono: borrador.telefono,
+    datos: borrador.datos,
+    costoEstimado: borrador.costoEstimado,
+    matriz: borrador.matrizPesos,
+    items: borrador.prendas.map(prenda => ({
+      tipoServicio: prenda.propia ? 'propia' : 'tercero',
+      prenda: prenda.nombrePrenda,
+      cantidad: Math.max(1, prenda.cantidadPrendas),
+      color: prenda.color,
+      talle: prenda.talle,
+      observaciones: prenda.observaciones,
+      seguro: prenda.seguroPesos,
+      lineas: prenda.lineas,
+    })),
+  };
+}
+
+function fijarEmitida(borrador, guardada) {
+  emitida = {
+    ...borrador,
+    numero: guardada.numero,
+    total: Math.round(guardada.total * 100),
+    fecha: borrador.fecha,
+    fechaISO: guardada.fecha,
+  };
+  editando = false;
+  mostrarAcciones(true);
 }
 
 function descargar() {
@@ -287,74 +440,103 @@ function descargar() {
   });
 }
 
+function incompleto() {
+  const manuales = [...form.querySelectorAll('[data-manual] input, [data-campo="otraPrenda"]')];
+  const campo = manuales.find(input => !input.disabled && !input.value.trim());
+  if (!campo) return false;
+  campo.setCustomValidity('Completá este campo para la opción Otro.');
+  campo.reportValidity();
+  return true;
+}
+
 form.addEventListener('input', () => {
-  if (emitida) return;
-  form.querySelectorAll('[data-manual] input, #cot-otra-prenda').forEach(input => input.setCustomValidity(''));
+  form.querySelectorAll('[data-manual] input, [data-campo="otraPrenda"]').forEach(input => input.setCustomValidity(''));
+  if (emitida && !editando) return;
   actualizar();
 });
 
-lineas.addEventListener('click', evento => {
-  const boton = evento.target.closest('[data-quitar]');
-  if (!boton || lineas.children.length <= 1) return;
-  boton.closest('.cot-linea').remove();
-  actualizar();
-  byId('agregar').focus();
+prendas.addEventListener('click', evento => {
+  const quitarLinea = evento.target.closest('[data-quitar]');
+  if (quitarLinea) {
+    const tarjeta = quitarLinea.closest('[data-prenda]');
+    if (tarjeta.querySelectorAll('.cot-linea').length <= 1) return;
+    quitarLinea.closest('.cot-linea').remove();
+    actualizar();
+    return;
+  }
+  const quitarPrenda = evento.target.closest('[data-quitar-prenda]');
+  if (quitarPrenda && prendas.children.length > 1) {
+    quitarPrenda.closest('[data-prenda]').remove();
+    actualizar();
+    return;
+  }
+  const agregar = evento.target.closest('[data-agregar-linea]');
+  if (agregar) agregarLinea(agregar.closest('[data-prenda]'), true);
 });
 
-byId('agregar').addEventListener('click', () => agregarLinea(true));
+byId('agregar-prenda').addEventListener('click', () => agregarPrenda(true));
 
 form.addEventListener('submit', async evento => {
   evento.preventDefault();
   const boton = byId('exportar');
-  if (boton.disabled) return;
-  if (!emitida) {
-    const manuales = [...form.querySelectorAll('[data-manual] input, #cot-otra-prenda')];
-    const incompleto = manuales.find(input => !input.disabled && !input.value.trim());
-    if (incompleto) {
-      incompleto.setCustomValidity('Completá este campo para la opción Otro.');
-      incompleto.reportValidity();
-      return;
-    }
-  }
+  if (boton.disabled || boton.hidden) return;
+  if (incompleto()) return;
   boton.disabled = true;
-  byId('nueva').disabled = true;
   try {
+    const borrador = leerBorrador();
+    solicitud ||= crypto.randomUUID();
     if (!emitida) {
-      const borrador = leerBorrador();
+      estado('Guardando la cotización…');
+      const guardada = await window.cgc.emitirCotizacion(payload(borrador));
+      fijarEmitida(borrador, guardada);
       byId('fields').disabled = true;
-      estado('Asignando el número de cotización…');
-      solicitud ||= crypto.randomUUID();
-      const respuesta = await fetch('/api/cotizaciones', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ solicitud }), signal: AbortSignal.timeout(15000),
-      });
-      if (!respuesta.ok) throw new Error('Numeración');
-      const { numero } = await respuesta.json();
-      if (!Number.isInteger(numero) || numero < 4644) throw new Error('Numeración');
-      emitida = { ...borrador, numero };
-      boton.textContent = 'Descargar PNG nuevamente';
-      byId('nueva').hidden = false;
       actualizar();
+      estado(`Cotización N° ${guardada.numero} guardada. Podés descargarla, empezar otra o editar esta.`);
+    } else if (editando) {
+      estado('Guardando los cambios…');
+      const guardada = await window.cgc.editarCotizacion(emitida.numero, payload({ ...borrador, fechaISO: emitida.fechaISO }));
+      fijarEmitida({ ...borrador, fecha: emitida.fecha, fechaISO: emitida.fechaISO }, guardada);
+      byId('fields').disabled = true;
+      actualizar();
+      estado(`Cotización N° ${guardada.numero} actualizada. El número no cambió.`);
     }
-    await descargar();
-    estado(`Cotización N° ${emitida.numero} emitida. Podés descargarla nuevamente sin cambiar el número.`);
-  } catch {
-    estado(emitida ? 'La cotización se emitió, pero no se pudo descargar. Volvé a intentar.' : 'No se pudo confirmar el número. El borrador sigue intacto; volvé a intentar.', true);
+  } catch (error) {
+    estado(error.message || 'No se pudo guardar. El borrador sigue en esta pantalla.', true);
   } finally {
     boton.disabled = false;
-    byId('nueva').disabled = false;
-    byId('fields').disabled = Boolean(emitida);
   }
+});
+
+byId('descargar').addEventListener('click', async () => {
+  const boton = byId('descargar');
+  boton.disabled = true;
+  try {
+    await descargar();
+    estado(`Cotización N° ${emitida.numero} descargada.`);
+  } catch {
+    estado('La cotización está guardada, pero no se pudo descargar. Volvé a intentar.', true);
+  } finally {
+    boton.disabled = false;
+  }
+});
+
+byId('editar').addEventListener('click', () => {
+  editando = true;
+  byId('fields').disabled = false;
+  mostrarAcciones(true);
+  actualizar();
+  estado(`Estás editando la cotización N° ${emitida.numero}. El número no cambia.`);
+  byId('cliente').focus();
 });
 
 byId('nueva').addEventListener('click', () => {
   emitida = solicitud = undefined;
+  editando = false;
   byId('fields').disabled = false;
   form.reset();
-  lineas.replaceChildren();
-  agregarLinea();
-  byId('exportar').textContent = 'Emitir y descargar PNG';
-  byId('nueva').hidden = true;
+  prendas.replaceChildren();
+  agregarPrenda();
+  mostrarAcciones(false);
   estado('El número se asigna al emitir, no al editar el borrador.');
   byId('cliente').focus();
 });
@@ -363,5 +545,6 @@ const marca = document.getElementById('logo');
 const cargarLogo = () => { logo = marca; actualizar(); };
 if (marca.complete && marca.naturalWidth) logo = marca;
 else marca.addEventListener('load', cargarLogo, { once: true });
-agregarLinea();
+mostrarAcciones(false);
+agregarPrenda();
 document.querySelector('[data-t="cotizaciones"]').addEventListener('click', actualizar);

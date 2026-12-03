@@ -1,0 +1,52 @@
+(function () {
+  const CLAVE = 'cgc_sesion';
+
+  function sesion() {
+    try { return JSON.parse(localStorage.getItem(CLAVE) || 'null'); }
+    catch { return null; }
+  }
+
+  async function pedir(ruta, opciones = {}) {
+    const actual = sesion();
+    const respuesta = await fetch(ruta, {
+      method: opciones.method || 'GET',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(actual?.token ? { Authorization: `Bearer ${actual.token}` } : {}),
+      },
+      body: opciones.body,
+    });
+    const cuerpo = await respuesta.json().catch(() => ({}));
+    if (respuesta.status === 401 && ruta !== '/api/sesion') {
+      localStorage.removeItem(CLAVE);
+      location.reload();
+      throw new Error('Tenés que ingresar de nuevo.');
+    }
+    if (!respuesta.ok) throw new Error(cuerpo.error || 'No se pudo conectar con la nube.');
+    return cuerpo;
+  }
+
+  window.cgc = {
+    sesion,
+    async entrar(clave) {
+      const datos = await pedir('/api/sesion', { method: 'POST', body: JSON.stringify({ clave }) });
+      localStorage.setItem(CLAVE, JSON.stringify(datos));
+      return datos;
+    },
+    salir() {
+      localStorage.removeItem(CLAVE);
+      location.reload();
+    },
+    cargar: () => pedir('/api/datos'),
+    guardarPedido: pedido => pedir('/api/pedidos', { method: 'PUT', body: JSON.stringify(pedido) }),
+    borrarPedido: numero => pedir(`/api/pedidos/${numero}`, { method: 'DELETE' }),
+    guardarZonas: zonas => pedir('/api/zonas', { method: 'PUT', body: JSON.stringify({ zonas }) }),
+    guardarCostos: costos => pedir('/api/costos', { method: 'PUT', body: JSON.stringify({ costos }) }),
+    guardarConfig: config => pedir('/api/config', { method: 'PUT', body: JSON.stringify(config) }),
+    emitirCotizacion: cotizacion => pedir('/api/cotizaciones', { method: 'POST', body: JSON.stringify(cotizacion) }),
+    editarCotizacion: (numero, cotizacion) => pedir(`/api/cotizaciones/${numero}`, { method: 'PATCH', body: JSON.stringify(cotizacion) }),
+    obtenerCotizacion: numero => pedir(`/api/cotizaciones/${numero}`),
+    agregarGasto: gasto => pedir('/api/gastos', { method: 'POST', body: JSON.stringify(gasto) }),
+    borrarGasto: id => pedir(`/api/gastos/${id}`, { method: 'DELETE' }),
+  };
+})();

@@ -1,9 +1,9 @@
 [build]
-  command = "mkdir -p public && cp index.html cotizaciones.css cotizaciones.js public/"
+  command = "mkdir -p public && cp index.html cotizaciones.css cotizaciones.js cgc-api.js public/"
   publish = "public"
 
-[server]
-  path = "/api/cotizaciones"
+[functions]
+  node_bundler = "esbuild"
 
 [[redirects]]
   from = "/cotizaciones"
