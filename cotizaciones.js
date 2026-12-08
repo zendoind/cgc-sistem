@@ -159,7 +159,7 @@ function leerBorrador() {
     filas.push(...prenda.filas);
   }
   const matriz = centavos(byId('matriz'));
-  filas.push({ descripcion: 'Matriz / digitalización', unidades: 1, precio: matriz, incluyePrenda: false });
+  if (matriz > 0) filas.push({ descripcion: 'Matriz / digitalización', unidades: 1, precio: matriz, incluyePrenda: false });
   byId('agregar-prenda').disabled = lista.length >= 10;
   const costo = byId('costo').value === '' ? null : Math.max(0, byId('costo').valueAsNumber || 0);
   return {
@@ -304,7 +304,10 @@ function dibujar(datos) {
     caja(margen, altura, cuerpo, 43, fondo);
     columnas.forEach(([inicio, etiqueta], indice) => escribir(etiqueta, inicio, altura + 11, { tamano: 15, peso: 800, color: azul, alinear: indice ? 'right' : 'left' }));
     altura += 43;
+    const notaMatriz = 'Es la preparación digital de tu logo o diseño para que la máquina bordadora pueda leerlo y bordarlo. Se paga una sola vez por logo: en tus próximos pedidos con el mismo diseño no se vuelve a cobrar.';
+    const hayMatriz = Number(datos.matrizPesos) > 0 || datos.filas.some(fila => fila.descripcion === 'Matriz / digitalización' && fila.precio > 0);
     for (const fila of datos.filas) {
+      if (!fila.titulo && fila.descripcion === 'Matriz / digitalización' && !(fila.precio > 0)) continue;
       if (fila.titulo) {
         altura += 8;
         const finTitulo = medir
@@ -360,6 +363,12 @@ function dibujar(datos) {
       escribir('¿Qué es una prenda de tercero?', margen, altura, { tamano: 17, peso: 800 });
       altura += 25;
       altura = parrafo('Es la prenda que el cliente entrega al taller para ser bordada. CGC Bordados cuenta con un seguro de reposición en efectivo ante daños accidentales de fábrica o máquina. El valor del seguro no se cobra como ítem adicional dentro del presupuesto: actúa exclusivamente como respaldo del taller para cubrir imprevistos sobre la prenda del cliente.', margen, altura, cuerpo, { tamano: 16, color: tenue });
+    }
+    if (hayMatriz) {
+      altura += 18;
+      escribir('¿Qué es la matriz de bordado?', margen, altura, { tamano: 17, peso: 800 });
+      altura += 25;
+      altura = parrafo(notaMatriz, margen, altura, cuerpo, { tamano: 16, color: tenue });
     }
     altura += 20;
     caja(0, altura, ancho, 98, fondo);
@@ -633,14 +642,57 @@ function escaparCot(valor) {
   return String(valor ?? '').replace(/[&<>"]/g, caracter => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[caracter]));
 }
 
+let filtroNumero = null;
+let cotizacionBuscada = null;
+
+function cotizacionesOrdenadas() {
+  return [...(window.__cgcDatos?.cotizaciones || [])].sort((a, b) => Number(b.numero) - Number(a.numero));
+}
+
 function pintarCotizaciones() {
   const cuerpo = document.getElementById('cot-lista');
   if (!cuerpo) return;
-  const lista = window.__cgcDatos?.cotizaciones || [];
+  const todas = cotizacionesOrdenadas();
+  const encontrada = filtroNumero == null ? null : todas.find(item => Number(item.numero) === filtroNumero) || (Number(cotizacionBuscada?.numero) === filtroNumero ? cotizacionBuscada : null);
+  const lista = filtroNumero == null ? todas.slice(0, 5) : (encontrada ? [encontrada] : []);
   const contacto = item => [item.telefono, item.whatsapp && `WhatsApp ${item.whatsapp}`, item.mail].filter(Boolean).join(' · ') || '—';
   cuerpo.innerHTML = lista.length
     ? lista.map(item => `<tr><td>${item.numero}</td><td>${escaparCot(item.cliente) || '—'}</td><td>${escaparCot(contacto(item))}</td><td>$${Number(item.total || 0).toLocaleString('es-AR')}</td><td>${item.estado === 'convertida' ? 'Es un pedido' : 'Emitida'}</td><td><button type="button" class="s" data-cot="${item.numero}">Editar</button></td></tr>`).join('')
-    : '<tr><td colspan="6">Todavía no hay cotizaciones guardadas.</td></tr>';
+    : `<tr><td colspan="6">${filtroNumero == null ? 'Todavía no hay cotizaciones guardadas.' : 'No hay una cotización con ese número.'}</td></tr>`;
+}
+
+async function buscarCotizacion() {
+  const entrada = document.getElementById('cot-abrir-n');
+  const mensaje = document.getElementById('cot-abrir-msg');
+  const crudo = (entrada?.value || '').trim();
+  if (!crudo) {
+    filtroNumero = null;
+    cotizacionBuscada = null;
+    if (mensaje) mensaje.textContent = '';
+    pintarCotizaciones();
+    return;
+  }
+  const numero = Math.trunc(Number(crudo));
+  if (!Number.isInteger(numero) || numero < 1) {
+    if (mensaje) mensaje.textContent = 'Escribí el número de cotización.';
+    return;
+  }
+  filtroNumero = numero;
+  if (cotizacionesOrdenadas().some(item => Number(item.numero) === numero)) {
+    cotizacionBuscada = null;
+    if (mensaje) mensaje.textContent = '';
+    pintarCotizaciones();
+    return;
+  }
+  if (mensaje) mensaje.textContent = 'Buscando…';
+  try {
+    cotizacionBuscada = await window.cgc.obtenerCotizacion(numero);
+    if (mensaje) mensaje.textContent = '';
+  } catch (error) {
+    cotizacionBuscada = null;
+    if (mensaje) mensaje.textContent = error.message || 'No hay una cotización con ese número.';
+  }
+  pintarCotizaciones();
 }
 
 byId('editar').addEventListener('click', () => {
@@ -666,8 +718,19 @@ byId('nueva').addEventListener('click', () => {
   byId('cliente').focus();
 });
 
-document.getElementById('cot-abrir')?.addEventListener('click', () => {
-  abrirNumero(Math.trunc(Number(document.getElementById('cot-abrir-n').value)));
+document.getElementById('cot-abrir')?.addEventListener('click', () => { buscarCotizacion(); });
+document.getElementById('cot-abrir-n')?.addEventListener('keydown', evento => {
+  if (evento.key !== 'Enter') return;
+  evento.preventDefault();
+  buscarCotizacion();
+});
+document.getElementById('cot-abrir-n')?.addEventListener('input', () => {
+  if (document.getElementById('cot-abrir-n').value.trim() || filtroNumero == null) return;
+  filtroNumero = null;
+  cotizacionBuscada = null;
+  const mensaje = document.getElementById('cot-abrir-msg');
+  if (mensaje) mensaje.textContent = '';
+  pintarCotizaciones();
 });
 document.getElementById('cot-lista')?.addEventListener('click', evento => {
   const boton = evento.target.closest('[data-cot]');

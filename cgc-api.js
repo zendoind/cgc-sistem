@@ -1,10 +1,22 @@
 (function () {
-  const CLAVE = 'cgc_sesion';
+  // La sesión vive solo en esta pestaña. Recargar, cerrar o volver a abrir pide la contraseña.
+  // Los pedidos locales pendientes siguen en localStorage: no se tocan acá.
+  let sesionActual = null;
+  try { localStorage.removeItem('cgc_sesion'); } catch { /* sin almacenamiento: igual no hay sesión */ }
 
   function sesion() {
-    try { return JSON.parse(localStorage.getItem(CLAVE) || 'null'); }
-    catch { return null; }
+    return sesionActual;
   }
+
+  function pedirClave() {
+    sesionActual = null;
+    const login = document.getElementById('login');
+    if (login) login.hidden = false;
+  }
+
+  window.addEventListener('pageshow', evento => {
+    if (evento.persisted) pedirClave();
+  });
 
   async function pedir(ruta, opciones = {}) {
     const actual = sesion();
@@ -15,11 +27,11 @@
         ...(actual?.token ? { Authorization: `Bearer ${actual.token}` } : {}),
       },
       body: opciones.body,
+      cache: 'no-store',
     });
     const cuerpo = await respuesta.json().catch(() => ({}));
     if (respuesta.status === 401 && ruta !== '/api/sesion') {
-      localStorage.removeItem(CLAVE);
-      location.reload();
+      pedirClave();
       throw new Error('Tenés que ingresar de nuevo.');
     }
     if (!respuesta.ok) throw new Error(cuerpo.error || 'No se pudo conectar con la nube.');
@@ -30,11 +42,11 @@
     sesion,
     async entrar(clave) {
       const datos = await pedir('/api/sesion', { method: 'POST', body: JSON.stringify({ clave }) });
-      localStorage.setItem(CLAVE, JSON.stringify(datos));
-      return datos;
+      sesionActual = { token: datos.token, rol: datos.rol, nombre: datos.nombre };
+      return sesionActual;
     },
     salir() {
-      localStorage.removeItem(CLAVE);
+      sesionActual = null;
       location.reload();
     },
     cargar: () => pedir('/api/datos'),
