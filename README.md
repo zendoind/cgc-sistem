@@ -24,7 +24,7 @@ No agregues `CGC_ALMACEN`. Esa variable solo existe en la prueba local y, si est
 
 Si no hay clave service_role, la función usa la clave publishable del proyecto.
 
-Dueño (contraseña de `CGC_CLAVE_DUENO`): ve todo, incluida Finanzas. Empleado (contraseña de `CGC_CLAVE_EMPLEADO`): solo Nuevos pedidos, Armar cotizaciones y Pedidos en curso.
+Dueño (contraseña de `CGC_CLAVE_DUENO`): ve todo, incluida Finanzas. Vendedor (contraseña de `CGC_CLAVE_EMPLEADO`): carga pedidos y cotizaciones, ve total, seña, saldo y el estado de cada pedido, también los entregados. No recibe costos, ganancia ni el resto de las finanzas.
 
 ## Probar en esta computadora
 

@@ -1,12 +1,17 @@
 import { createClient } from '@supabase/supabase-js';
 import { centavosAPesos, pesosACentavos } from './dinero.mjs';
 
-const PEDIDO = `
-  id, numero, fecha, canal, estacionalidad, rubro, contacto, entrega, fecha_sena,
+const COLUMNAS_NUEVAS = ['medio_pago', 'medio_pago_final', 'publicacion_marketplace', 'whatsapp', 'mail'];
+
+function selectPedido(completo) {
+  const cliente = completo ? 'nombre, telefono, whatsapp, mail' : 'nombre, telefono';
+  const extras = completo ? 'medio_pago, medio_pago_final, publicacion_marketplace,' : '';
+  return `
+  id, numero, fecha, canal, ${extras} estacionalidad, rubro, contacto, entrega, fecha_sena,
   fecha_entregado, fecha_cancelado, estado, estado_previo, motivo_cancelacion,
   matriz_centavos, sena_centavos, costo_centavos, abonado_centavos, total_centavos,
   pago, notas, puntadas, mockups,
-  cliente:clientes(nombre, telefono),
+  cliente:clientes(${cliente}),
   cotizacion:cotizaciones(numero),
   prendas:pedido_prendas(
     orden, prenda, prenda_otra, marca, color, color_modo, tipo_servicio, cantidad, nota, grilla,
@@ -15,11 +20,15 @@ const PEDIDO = `
     )
   )
 `;
+}
 
-const COTIZACION = `
-  id, numero, solicitud, fecha, datos_cliente, costo_estimado_centavos, matriz_centavos,
+function selectCotizacion(completo) {
+  const cliente = completo ? 'nombre, telefono, whatsapp, mail' : 'nombre, telefono';
+  const extras = completo ? 'whatsapp, mail,' : '';
+  return `
+  id, numero, solicitud, fecha, ${extras} datos_cliente, costo_estimado_centavos, matriz_centavos,
   total_centavos, estado,
-  cliente:clientes(nombre, telefono),
+  cliente:clientes(${cliente}),
   pedido:pedidos(numero),
   prendas:cotizacion_prendas(
     orden, tipo_servicio, prenda, cantidad, color, talle, observaciones, seguro_centavos,
@@ -28,6 +37,7 @@ const COTIZACION = `
     )
   )
 `;
+}
 
 function detalleError(error) {
   if (!error) return '';
@@ -51,6 +61,28 @@ function medida(valor) {
   if (valor === '' || valor == null) return null;
   const numero = Number(valor);
   return Number.isFinite(numero) ? numero : null;
+}
+
+function columnaAusente(error) {
+  if (!error) return false;
+  const codigo = String(error.code || '');
+  const mensaje = [error.message, error.details, error.hint].filter(Boolean).join(' ');
+  return codigo === 'PGRST204' || codigo === '42703' || /schema cache/i.test(mensaje) || /column .* does not exist/i.test(mensaje);
+}
+
+function sinColumnasNuevas(fila) {
+  const copia = { ...fila };
+  for (const clave of COLUMNAS_NUEVAS) delete copia[clave];
+  return copia;
+}
+
+async function enviar(armar, accion) {
+  let resultado = await armar(true);
+  if (resultado?.error && columnaAusente(resultado.error)) {
+    const segundo = await armar(false);
+    if (segundo) resultado = segundo;
+  }
+  return datos(resultado, accion);
 }
 
 function pedidoUi(fila) {
@@ -103,6 +135,9 @@ function pedidoUi(fila) {
     pago: fila.pago,
     cobrado: fila.pago === 'pagado',
     cotizacion: fila.cotizacion?.numero || null,
+    medioPago: fila.medio_pago || '',
+    medioPagoFinal: fila.medio_pago_final || '',
+    publicacion: fila.publicacion_marketplace || '',
   };
 }
 
@@ -114,6 +149,8 @@ function cotizacionUi(fila) {
     fecha: fila.fecha,
     cliente: fila.cliente?.nombre || '',
     telefono: fila.cliente?.telefono || '',
+    whatsapp: fila.whatsapp || '',
+    mail: fila.mail || '',
     datos: fila.datos_cliente || '',
     costoEstimado: fila.costo_estimado_centavos == null ? null : centavosAPesos(fila.costo_estimado_centavos),
     matriz: centavosAPesos(fila.matriz_centavos),
@@ -140,17 +177,37 @@ function cotizacionUi(fila) {
   };
 }
 
-async function clienteId(supabase, nombre, telefono, datosCliente) {
+async function clienteId(supabase, nombre, telefono, datosCliente, extra = {}) {
   const limpio = nombre.trim();
   if (!limpio) return null;
   const tel = telefono.trim();
   const busqueda = await supabase.from('clientes').select('id, datos').eq('nombre_clave', limpio.toLowerCase()).eq('telefono', tel).maybeSingle();
   const existente = datos(busqueda, 'buscar el cliente');
+  const contacto = {
+    ...(datosCliente ? { datos: datosCliente } : {}),
+    ...(extra.whatsapp ? { whatsapp: extra.whatsapp } : {}),
+    ...(extra.mail ? { mail: extra.mail } : {}),
+  };
   if (existente) {
-    if (datosCliente && datosCliente !== existente.datos) datos(await supabase.from('clientes').update({ datos: datosCliente }).eq('id', existente.id), 'actualizar el cliente');
+    if (contacto.datos && contacto.datos === existente.datos) delete contacto.datos;
+    if (Object.keys(contacto).length) {
+      await enviar(
+        completo => {
+          const fila = completo ? contacto : sinColumnasNuevas(contacto);
+          if (!Object.keys(fila).length) return { data: null, error: null };
+          return supabase.from('clientes').update(fila).eq('id', existente.id);
+        },
+        'actualizar el cliente',
+      );
+    }
     return existente.id;
   }
-  const creado = datos(await supabase.from('clientes').insert({ nombre: limpio, telefono: tel, datos: datosCliente || '' }).select('id').single(), 'crear el cliente');
+  const creado = await enviar(
+    completo => supabase.from('clientes').insert(completo
+      ? { nombre: limpio, telefono: tel, datos: datosCliente || '', whatsapp: extra.whatsapp || '', mail: extra.mail || '' }
+      : { nombre: limpio, telefono: tel, datos: datosCliente || '' }).select('id').single(),
+    'crear el cliente',
+  );
   return creado.id;
 }
 
@@ -161,7 +218,10 @@ export function createSupabaseStore({ url, serviceRoleKey }) {
   });
 
   async function leerPedido(numero) {
-    const fila = datos(await supabase.from('pedidos').select(PEDIDO).eq('numero', numero).maybeSingle(), 'leer el pedido');
+    const fila = await enviar(
+      completo => supabase.from('pedidos').select(selectPedido(completo)).eq('numero', numero).maybeSingle(),
+      'leer el pedido',
+    );
     return fila ? pedidoUi(fila) : null;
   }
 
@@ -238,15 +298,18 @@ export function createSupabaseStore({ url, serviceRoleKey }) {
   }
 
   async function leerCotizacion(numero) {
-    const fila = datos(await supabase.from('cotizaciones').select(COTIZACION).eq('numero', numero).maybeSingle(), 'leer la cotización');
+    const fila = await enviar(
+      completo => supabase.from('cotizaciones').select(selectCotizacion(completo)).eq('numero', numero).maybeSingle(),
+      'leer la cotización',
+    );
     return fila ? cotizacionUi(fila) : null;
   }
 
   return {
     async listar() {
       const [pedidos, cotizaciones, zonas, costos, config, gastos] = await Promise.all([
-        supabase.from('pedidos').select(PEDIDO).order('numero', { ascending: false }),
-        supabase.from('cotizaciones').select(COTIZACION).order('numero', { ascending: false }),
+        enviar(completo => supabase.from('pedidos').select(selectPedido(completo)).order('numero', { ascending: false }), 'leer los pedidos'),
+        enviar(completo => supabase.from('cotizaciones').select(selectCotizacion(completo)).order('numero', { ascending: false }), 'leer las cotizaciones'),
         supabase.from('zonas').select('orden, nombre, ancho_max_cm, alto_max_cm').order('orden'),
         supabase.from('costos_fijos').select('anio, mes, orden, concepto, monto_centavos, es_depreciacion, ipc_trimestral').order('orden'),
         supabase.from('configuracion').select('valor').eq('clave', 'panel').maybeSingle(),
@@ -264,8 +327,8 @@ export function createSupabaseStore({ url, serviceRoleKey }) {
         });
       }
       return {
-        pedidos: datos(pedidos, 'leer los pedidos').map(pedidoUi),
-        cotizaciones: datos(cotizaciones, 'leer las cotizaciones').map(cotizacionUi),
+        pedidos: (pedidos || []).map(pedidoUi),
+        cotizaciones: (cotizaciones || []).map(cotizacionUi),
         zonas: datos(zonas, 'leer las zonas').map(zona => ({
           n: zona.nombre,
           ...(zona.ancho_max_cm ? { mw: Number(zona.ancho_max_cm) } : {}),
@@ -319,22 +382,35 @@ export function createSupabaseStore({ url, serviceRoleKey }) {
         notas: pedido.notas || '',
         puntadas: pedido.puntadas || 0,
         mockups: pedido.mockups || [],
+        medio_pago: pedido.medioPago || '',
+        medio_pago_final: pedido.medioPagoFinal || '',
+        publicacion_marketplace: pedido.publicacion || '',
       };
       let interno = pedido.id ? await idPedido(pedido.id) : null;
       if (pedido.id && interno && interno.cotizacion_id && interno.cotizacion_id !== fila.cotizacion_id) {
         datos(await supabase.from('cotizaciones').update({ estado: 'emitida' }).eq('id', interno.cotizacion_id), 'soltar la cotización anterior');
       }
+      const filaPara = completo => (completo ? fila : sinColumnasNuevas(fila));
       if (!interno && pedido.id) {
-        const creado = datos(await supabase.from('pedidos').insert({ ...fila, numero: pedido.id }).select('id').single(), 'importar el pedido');
+        const creado = await enviar(
+          completo => supabase.from('pedidos').insert({ ...filaPara(completo), numero: pedido.id }).select('id').single(),
+          'importar el pedido',
+        );
         interno = { id: creado.id, cotizacion_id: fila.cotizacion_id };
         datos(await supabase.rpc('asegurar_secuencia', { cual: 'pedido', minimo: pedido.id }), 'actualizar la numeración de pedidos');
       } else if (!interno) {
         const numero = datos(await supabase.rpc('tomar_numero', { cual: 'pedido' }), 'numerar el pedido');
-        const creado = datos(await supabase.from('pedidos').insert({ ...fila, numero }).select('id, numero').single(), 'crear el pedido');
+        const creado = await enviar(
+          completo => supabase.from('pedidos').insert({ ...filaPara(completo), numero }).select('id, numero').single(),
+          'crear el pedido',
+        );
         interno = creado;
         pedido = { ...pedido, id: creado.numero };
       } else {
-        datos(await supabase.from('pedidos').update(fila).eq('id', interno.id), 'actualizar el pedido');
+        await enviar(
+          completo => supabase.from('pedidos').update(filaPara(completo)).eq('id', interno.id),
+          'actualizar el pedido',
+        );
       }
       if (cotizacion) {
         const ocupada = datos(await supabase.from('pedidos').select('numero').eq('cotizacion_id', cotizacion.id).neq('id', interno.id).maybeSingle(), 'revisar la cotización');
@@ -388,21 +464,30 @@ export function createSupabaseStore({ url, serviceRoleKey }) {
       return leerCotizacion(numero);
     },
     async crearCotizacion(cotizacion) {
-      const previa = datos(await supabase.from('cotizaciones').select(COTIZACION).eq('solicitud', cotizacion.solicitud).maybeSingle(), 'buscar la cotización');
+      const previa = await enviar(
+        completo => supabase.from('cotizaciones').select(selectCotizacion(completo)).eq('solicitud', cotizacion.solicitud).maybeSingle(),
+        'buscar la cotización',
+      );
       if (previa) return cotizacionUi(previa);
       const numero = datos(await supabase.rpc('tomar_numero', { cual: 'cotizacion' }), 'numerar la cotización');
-      const cliente = await clienteId(supabase, cotizacion.cliente, cotizacion.telefono, cotizacion.datos);
-      const insercion = await supabase.from('cotizaciones').insert({
+      const cliente = await clienteId(supabase, cotizacion.cliente, cotizacion.telefono, cotizacion.datos, { whatsapp: cotizacion.whatsapp, mail: cotizacion.mail });
+      const fila = {
         numero,
         solicitud: cotizacion.solicitud,
         cliente_id: cliente,
         fecha: cotizacion.fecha,
         datos_cliente: cotizacion.datos || '',
+        whatsapp: cotizacion.whatsapp || '',
+        mail: cotizacion.mail || '',
         costo_estimado_centavos: cotizacion.costoEstimado == null ? null : pesosACentavos(cotizacion.costoEstimado),
         matriz_centavos: pesosACentavos(cotizacion.matriz),
         total_centavos: pesosACentavos(cotizacion.total),
         estado: 'emitida',
-      }).select('id').single();
+      };
+      let insercion = await supabase.from('cotizaciones').insert(fila).select('id').single();
+      if (insercion.error && columnaAusente(insercion.error)) {
+        insercion = await supabase.from('cotizaciones').insert(sinColumnasNuevas(fila)).select('id').single();
+      }
       if (insercion.error?.code === '23505') {
         const repetida = await leerCotizacionPorSolicitud(cotizacion.solicitud);
         if (repetida) return repetida;
@@ -420,20 +505,24 @@ export function createSupabaseStore({ url, serviceRoleKey }) {
     async actualizarCotizacion(numero, cotizacion) {
       const actual = datos(await supabase.from('cotizaciones').select('id, estado, solicitud, fecha').eq('numero', numero).maybeSingle(), 'buscar la cotización');
       if (!actual) return null;
-      if (actual.estado === 'convertida') {
-        const error = new Error('Esta cotización ya se convirtió en un pedido y no se edita.');
-        error.status = 409;
-        throw error;
-      }
-      const cliente = await clienteId(supabase, cotizacion.cliente, cotizacion.telefono, cotizacion.datos);
-      datos(await supabase.from('cotizaciones').update({
+      const cliente = await clienteId(supabase, cotizacion.cliente, cotizacion.telefono, cotizacion.datos, { whatsapp: cotizacion.whatsapp, mail: cotizacion.mail });
+      const contacto = {
         cliente_id: cliente,
         datos_cliente: cotizacion.datos || '',
+        whatsapp: cotizacion.whatsapp || '',
+        mail: cotizacion.mail || '',
+      };
+      const cambios = actual.estado === 'convertida' ? contacto : {
+        ...contacto,
         costo_estimado_centavos: cotizacion.costoEstimado == null ? null : pesosACentavos(cotizacion.costoEstimado),
         matriz_centavos: pesosACentavos(cotizacion.matriz),
         total_centavos: pesosACentavos(cotizacion.total),
-      }).eq('id', actual.id), 'actualizar la cotización');
-      await guardarPrendasCotizacion(actual.id, cotizacion.items);
+      };
+      await enviar(
+        completo => supabase.from('cotizaciones').update(completo ? cambios : sinColumnasNuevas(cambios)).eq('id', actual.id),
+        'actualizar la cotización',
+      );
+      if (actual.estado !== 'convertida') await guardarPrendasCotizacion(actual.id, cotizacion.items);
       return leerCotizacion(numero);
     },
     async crearGasto(gasto) {
@@ -458,7 +547,10 @@ export function createSupabaseStore({ url, serviceRoleKey }) {
   };
 
   async function leerCotizacionPorSolicitud(solicitud) {
-    const fila = datos(await supabase.from('cotizaciones').select(COTIZACION).eq('solicitud', solicitud).maybeSingle(), 'leer la cotización');
+    const fila = await enviar(
+      completo => supabase.from('cotizaciones').select(selectCotizacion(completo)).eq('solicitud', solicitud).maybeSingle(),
+      'leer la cotización',
+    );
     return fila ? cotizacionUi(fila) : null;
   }
 }

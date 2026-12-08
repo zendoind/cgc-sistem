@@ -84,6 +84,8 @@ test('cotizaciones, pedidos, historial y finanzas quedan en la nube según el ro
   assert.equal(creada.cuerpo.items[0].lineas[0].precio, 1500.5);
   assert.equal(creada.cuerpo.total, 22001);
   assert.equal(creada.cuerpo.cliente, 'María Pérez');
+  assert.equal(creada.cuerpo.costoEstimado, undefined);
+  assert.equal(creada.cuerpo.mail, '');
 
   const repetida = await json(await llamar(store, '/api/cotizaciones', { method: 'POST', token: empleado, body: cotizacion(solicitud, 1) }));
   assert.equal(repetida.cuerpo.numero, 4644);
@@ -95,6 +97,15 @@ test('cotizaciones, pedidos, historial y finanzas quedan en la nube según el ro
   assert.equal(editada.cuerpo.numero, 4644);
   assert.equal(editada.cuerpo.items[0].lineas[0].precio, 2000);
   assert.equal(editada.cuerpo.total, 23000);
+  assert.equal(editada.cuerpo.costoEstimado, undefined);
+
+  const conContacto = await json(await llamar(store, '/api/cotizaciones/4644', {
+    method: 'PATCH', token: empleado, body: { ...cotizacion(solicitud, 2000), telefono: '3815550000', whatsapp: '3815551111', mail: '' },
+  }));
+  assert.equal(conContacto.cuerpo.telefono, '3815550000');
+  assert.equal(conContacto.cuerpo.whatsapp, '3815551111');
+  assert.equal(conContacto.cuerpo.mail, '');
+  assert.equal(conContacto.cuerpo.numero, 4644);
 
   const segunda = await json(await llamar(store, '/api/cotizaciones', { method: 'POST', token: dueno, body: cotizacion(crypto.randomUUID(), 10) }));
   assert.equal(segunda.cuerpo.numero, 4645);
@@ -115,7 +126,10 @@ test('cotizaciones, pedidos, historial y finanzas quedan en la nube según el ro
   assert.equal(pedido.cuerpo.cliente, 'María Pérez');
   assert.equal(pedido.cuerpo.items.length, 2);
   assert.equal(pedido.cuerpo.total, 23000);
+  assert.equal(pedido.cuerpo.saldo, 18000);
   assert.equal(pedido.cuerpo.pago, 'sena');
+  assert.equal(pedido.cuerpo.costo, undefined);
+  assert.equal(pedido.cuerpo.cobrado, undefined);
   assert.equal((await json(await llamar(store, '/api/cotizaciones/4644', { token: empleado }))).cuerpo.estado, 'convertida');
 
   const entregado = await json(await llamar(store, '/api/pedidos', {
@@ -126,11 +140,22 @@ test('cotizaciones, pedidos, historial y finanzas quedan en la nube según el ro
   assert.ok(entregado.cuerpo.fentregado);
 
   const vistaEmpleado = await json(await llamar(store, '/api/datos', { token: empleado }));
-  assert.equal(vistaEmpleado.cuerpo.pedidos.length, 0);
-  assert.deepEqual(vistaEmpleado.cuerpo.gastos, []);
-  assert.deepEqual(vistaEmpleado.cuerpo.costos, {});
+  assert.equal(vistaEmpleado.cuerpo.pedidos.length, 1);
+  assert.equal(vistaEmpleado.cuerpo.pedidos[0].estado, 'Entregado');
+  assert.equal(vistaEmpleado.cuerpo.pedidos[0].total, 23000);
+  assert.equal(vistaEmpleado.cuerpo.pedidos[0].saldo, 18000);
+  assert.equal(vistaEmpleado.cuerpo.gastos, undefined);
+  assert.equal(vistaEmpleado.cuerpo.costos, undefined);
+  const clavesEmpleado = new Set();
+  JSON.stringify(vistaEmpleado.cuerpo, (clave, valor) => { if (clave) clavesEmpleado.add(clave); return valor; });
+  for (const prohibida of ['costo', 'cobrado', 'costoEstimado', 'costos', 'gastos', 'ganancia', 'ganado']) {
+    assert.equal(clavesEmpleado.has(prohibida), false, prohibida);
+  }
   assert.equal((await json(await llamar(store, '/api/gastos', { method: 'POST', token: empleado, body: { concepto: 'Hilo', monto: 1000, tipo: 'materiales' } }))).status, 403);
-  assert.equal((await json(await llamar(store, '/api/pedidos', { method: 'PUT', token: empleado, body: { ...entregado.cuerpo, notas: 'cambio' } }))).status, 403);
+  const retocado = await json(await llamar(store, '/api/pedidos', { method: 'PUT', token: empleado, body: { ...entregado.cuerpo, costo: 1, notas: 'cobro anotado' } }));
+  assert.equal(retocado.status, 200);
+  assert.equal(retocado.cuerpo.costo, undefined);
+  assert.equal(retocado.cuerpo.notas, 'cobro anotado');
 
   const vistaDueno = await json(await llamar(store, '/api/datos', { token: dueno }));
   assert.equal(vistaDueno.cuerpo.pedidos.length, 1);
@@ -147,6 +172,66 @@ test('cotizaciones, pedidos, historial y finanzas quedan en la nube según el ro
   assert.equal(completo.cuerpo.gastos[0].monto, 2500);
   assert.equal(completo.cuerpo.costos['2026-12'][0].m, 120000);
   assert.equal(completo.cuerpo.cotizaciones.find(item => item.numero === 4644).pedidoNumero, 1330);
+  const conCosto = await json(await llamar(store, '/api/pedidos', {
+    method: 'PUT', token: dueno, body: { ...completo.cuerpo.pedidos[0], costo: 9000 },
+  }));
+  assert.equal(conCosto.cuerpo.costo, 9000);
+  const oculto = await json(await llamar(store, '/api/datos', { token: empleado }));
+  assert.equal(oculto.cuerpo.pedidos[0].costo, undefined);
+  assert.equal((await json(await llamar(store, '/api/datos', { token: dueno }))).cuerpo.pedidos[0].costo, 9000);
+  const otraVez = await json(await llamar(store, '/api/pedidos', {
+    method: 'PUT', token: empleado, body: { ...oculto.cuerpo.pedidos[0], costo: 1, notas: 'sin costo' },
+  }));
+  assert.equal(otraVez.cuerpo.costo, undefined);
+  assert.equal((await json(await llamar(store, '/api/datos', { token: dueno }))).cuerpo.pedidos[0].costo, 9000);
+});
+
+test('marketplace, contacto de cotización y subida sin duplicar', async () => {
+  const store = createMemoryStore();
+  const dueno = (await json(await llamar(store, '/api/sesion', { method: 'POST', body: { clave: 'cgc' } }))).cuerpo.token;
+  const empleado = (await json(await llamar(store, '/api/sesion', { method: 'POST', body: { clave: 'zendo' } }))).cuerpo.token;
+  const base = {
+    cliente: 'Local', tel: '381', canal: 'Marketplace', est: '', pago: 'sena', sena: 2000, abonado: 2000, medioPago: 'transferencia',
+    items: [{ prenda: 'Gorra', cant: 1, bs: [{ zona: 'Frente gorra', precio: 8000 }] }],
+  };
+  assert.equal((await json(await llamar(store, '/api/pedidos', { method: 'PUT', token: empleado, body: base }))).status, 400);
+  const creado = await json(await llamar(store, '/api/pedidos', {
+    method: 'PUT', token: empleado, body: { ...base, publicacion: 'Gorra bordada del catálogo', medioPagoFinal: 'efectivo', estado: 'Listo' },
+  }));
+  assert.equal(creado.status, 200);
+  assert.equal(creado.cuerpo.publicacion, 'Gorra bordada del catálogo');
+  assert.equal(creado.cuerpo.medioPago, 'transferencia');
+  assert.equal(creado.cuerpo.saldo, 6000);
+  assert.equal(creado.cuerpo.estado, 'Listo');
+
+  const solicitud = crypto.randomUUID();
+  const cot = await json(await llamar(store, '/api/cotizaciones', { method: 'POST', token: dueno, body: { ...cotizacion(solicitud), mail: 'ana@taller.com', whatsapp: '381400' } }));
+  assert.equal(cot.cuerpo.mail, 'ana@taller.com');
+  const convertida = await json(await llamar(store, '/api/pedidos', {
+    method: 'PUT', token: dueno, body: { ...base, publicacion: 'Otra', cotizacion: cot.cuerpo.numero, cliente: 'María Pérez' },
+  }));
+  assert.equal(convertida.status, 200);
+  const soloContacto = await json(await llamar(store, '/api/cotizaciones/' + cot.cuerpo.numero, {
+    method: 'PATCH', token: empleado, body: { ...cotizacion(solicitud, 9999), mail: '', whatsapp: '381999', telefono: '3815550000' },
+  }));
+  assert.equal(soloContacto.status, 200);
+  assert.equal(soloContacto.cuerpo.whatsapp, '381999');
+  assert.equal(soloContacto.cuerpo.mail, '');
+  assert.equal(soloContacto.cuerpo.estado, 'convertida');
+  assert.equal(soloContacto.cuerpo.items[0].lineas[0].precio, 1500.5);
+
+  const local = { ...creado.cuerpo, costo: 4000 };
+  const primera = await json(await llamar(store, '/api/importar', { method: 'POST', token: dueno, body: { pedidos: [local] } }));
+  assert.equal(primera.cuerpo.subidos, 0);
+  assert.equal(primera.cuerpo.omitidos, 1);
+  const choque = await json(await llamar(store, '/api/importar', {
+    method: 'POST', token: dueno, body: { pedidos: [{ ...local, cliente: 'Otro cliente del navegador', tel: '382' }] },
+  }));
+  assert.equal(choque.cuerpo.subidos, 1);
+  const todos = await json(await llamar(store, '/api/datos', { token: empleado }));
+  assert.equal(todos.cuerpo.pedidos.filter(item => item.cliente === 'Otro cliente del navegador').length, 1);
+  assert.equal(todos.cuerpo.pedidos.filter(item => item.cliente === 'Local').length, 1);
+  assert.equal(todos.cuerpo.pedidos.some(item => item.costo != null), false);
 });
 
 test('el SQL deja la base cerrada para anon y authenticated', async () => {
@@ -160,6 +245,12 @@ test('el SQL deja la base cerrada para anon y authenticated', async () => {
   assert.match(sql, /security_invoker = true/);
   assert.doesNotMatch(sql, /create policy/i);
   assert.doesNotMatch(sql, /to anon/i);
+  const nueva = await readFile(new URL('../supabase/migrations/20261208220000_contacto_cobro_marketplace.sql', import.meta.url), 'utf8');
+  assert.match(nueva, /add column if not exists whatsapp/i);
+  assert.match(nueva, /add column if not exists mail/i);
+  assert.match(nueva, /medio_pago_final/);
+  assert.match(nueva, /publicacion_marketplace/);
+  assert.doesNotMatch(nueva, /drop table|drop column|delete from/i);
   const publicados = await Promise.all(['index.html', 'cotizaciones.js', 'cgc-api.js'].map(archivo => readFile(new URL(`../${archivo}`, import.meta.url), 'utf8')));
   for (const fuente of publicados) assert.doesNotMatch(fuente, /zendo|sb_secret|service_role/i);
 });

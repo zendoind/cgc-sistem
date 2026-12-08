@@ -170,6 +170,8 @@ function leerBorrador() {
     total: filas.reduce((suma, fila) => suma + (fila.titulo ? 0 : fila.unidades * fila.precio), 0),
     cliente: byId('cliente').value.trim(),
     telefono: byId('tel').value.trim(),
+    whatsapp: byId('wa').value.trim(),
+    mail: byId('mail').value.trim(),
     datos: byId('datos').value.trim(),
     matrizPesos: matriz / 100,
     costoEstimado: costo,
@@ -276,11 +278,13 @@ function dibujar(datos) {
     escribir(`Emisión: ${datos.fecha}`, derecha, inicioDatos + 35, datoDerecho);
     escribir('Validez: 5 días', derecha, inicioDatos + 59, datoDerecho);
     altura = inicioDatos + 44;
-    if (datos.cliente || datos.telefono || datos.datos) {
+    if (datos.cliente || datos.telefono || datos.whatsapp || datos.mail || datos.datos) {
       epigrafe('DESTINATARIO', altura);
       altura += 22;
       if (datos.cliente) altura = parrafo(datos.cliente, margen, altura, anchoDestinatario, { tamano: 20, peso: 700 });
-      if (datos.telefono) altura = parrafo(`Teléfono / WhatsApp: ${datos.telefono}`, margen, altura, anchoDestinatario, { tamano: 16, color: tenue });
+      if (datos.telefono) altura = parrafo(`Teléfono: ${datos.telefono}`, margen, altura, anchoDestinatario, { tamano: 16, color: tenue });
+      if (datos.whatsapp) altura = parrafo(`WhatsApp: ${datos.whatsapp}`, margen, altura, anchoDestinatario, { tamano: 16, color: tenue });
+      if (datos.mail) altura = parrafo(`Mail: ${datos.mail}`, margen, altura, anchoDestinatario, { tamano: 16, color: tenue });
       if (datos.datos) altura = parrafo(datos.datos, margen, altura, anchoDestinatario, { tamano: 16, color: tenue });
     }
     const finDatos = Math.max(altura, inicioDatos + 82);
@@ -397,6 +401,8 @@ function payload(borrador) {
     fecha: borrador.fechaISO,
     cliente: borrador.cliente,
     telefono: borrador.telefono,
+    whatsapp: borrador.whatsapp,
+    mail: borrador.mail,
     datos: borrador.datos,
     costoEstimado: borrador.costoEstimado,
     matriz: borrador.matrizPesos,
@@ -491,6 +497,7 @@ form.addEventListener('submit', async evento => {
       fijarEmitida(borrador, guardada);
       byId('fields').disabled = true;
       actualizar();
+      recordarCotizacion(guardada);
       estado(`Cotización N° ${guardada.numero} guardada. Podés descargarla, empezar otra o editar esta.`);
     } else if (editando) {
       estado('Guardando los cambios…');
@@ -498,6 +505,7 @@ form.addEventListener('submit', async evento => {
       fijarEmitida({ ...borrador, fecha: emitida.fecha, fechaISO: emitida.fechaISO }, guardada);
       byId('fields').disabled = true;
       actualizar();
+      recordarCotizacion(guardada);
       estado(`Cotización N° ${guardada.numero} actualizada. El número no cambió.`);
     }
   } catch (error) {
@@ -520,9 +528,125 @@ byId('descargar').addEventListener('click', async () => {
   }
 });
 
+function habilitarComercial(activo) {
+  document.querySelectorAll('#cot-prendas input, #cot-prendas select, #cot-prendas textarea, #cot-prendas button, #cot-matriz, #cot-costo, #cot-agregar-prenda').forEach(control => { control.disabled = !activo; });
+}
+
+function cargarItem(item) {
+  agregarPrenda(false);
+  const tarjeta = prendas.lastElementChild;
+  const campo = clave => tarjeta.querySelector(`[data-campo="${clave}"]`);
+  const propia = item.tipoServicio === 'propia';
+  const radio = tarjeta.querySelector(`input[value="${propia ? 'propia' : 'tercero'}"]`);
+  if (radio) radio.checked = true;
+  const conocida = tiposPrenda.includes(item.prenda);
+  campo('prenda').value = conocida ? item.prenda : 'otro';
+  if (!conocida) campo('otraPrenda').value = item.prenda || '';
+  campo('cantidad').value = item.cantidad || 1;
+  campo('seguro').value = item.seguro || 0;
+  campo('color').value = item.color || '';
+  if (item.talle && ![...campo('talle').options].some(opcion => opcion.value === item.talle)) {
+    const extra = document.createElement('option');
+    extra.value = item.talle;
+    extra.textContent = item.talle;
+    campo('talle').append(extra);
+  }
+  campo('talle').value = item.talle || '';
+  campo('obs').value = item.observaciones || '';
+  const lineas = item.lineas?.length ? item.lineas : [{ ubicacion: 'Pecho izquierdo', cantidad: 1, precio: 0 }];
+  lineas.forEach((linea, indice) => {
+    if (indice > 0) agregarLinea(tarjeta, false);
+    const nodo = tarjeta.querySelectorAll('.cot-linea')[indice];
+    const dato = clave => nodo.querySelector(`[data-campo="${clave}"]`);
+    const conocidaZona = ubicaciones.has(linea.ubicacion);
+    dato('ubicacion').value = conocidaZona ? linea.ubicacion : 'Otro';
+    if (!conocidaZona) dato('otra').value = linea.ubicacion || '';
+    dato('tamano').value = linea.tamano ?? '';
+    dato('cantidad').value = linea.cantidad || 1;
+    dato('precio').value = linea.precio || 0;
+    dato('incluyePrenda').checked = Boolean(linea.incluyePrenda);
+  });
+}
+
+function recordarCotizacion(guardada) {
+  const datos = window.__cgcDatos || { cotizaciones: [] };
+  const lista = datos.cotizaciones || [];
+  const indice = lista.findIndex(item => item.numero === guardada.numero);
+  if (indice >= 0) lista[indice] = { ...lista[indice], ...guardada };
+  else lista.unshift(guardada);
+  datos.cotizaciones = lista;
+  window.__cgcDatos = datos;
+  pintarCotizaciones();
+}
+
+function volcarCotizacion(guardada) {
+  editando = true;
+  solicitud = guardada.solicitud;
+  byId('fields').disabled = false;
+  habilitarComercial(true);
+  form.reset();
+  prendas.replaceChildren();
+  byId('cliente').value = guardada.cliente || '';
+  byId('tel').value = guardada.telefono || '';
+  byId('wa').value = guardada.whatsapp || '';
+  byId('mail').value = guardada.mail || '';
+  byId('datos').value = guardada.datos || '';
+  byId('matriz').value = guardada.matriz ?? 0;
+  if (guardada.costoEstimado != null && byId('costo')) byId('costo').value = guardada.costoEstimado;
+  (guardada.items || []).forEach(cargarItem);
+  if (!prendas.children.length) agregarPrenda();
+  const fecha = new Date(`${guardada.fecha}T12:00:00`);
+  emitida = {
+    numero: guardada.numero,
+    fecha: Number.isNaN(fecha.getTime()) ? guardada.fecha : fechaLocal.format(fecha),
+    fechaISO: guardada.fecha,
+    total: Math.round((guardada.total || 0) * 100),
+  };
+  const convertida = guardada.estado === 'convertida';
+  if (convertida) habilitarComercial(false);
+  mostrarAcciones(true);
+  if (convertida) byId('exportar').textContent = 'Guardar contacto';
+  actualizar();
+  estado(convertida
+    ? `La cotización N° ${guardada.numero} ya es un pedido. Podés completar teléfono, WhatsApp y mail.`
+    : `Estás editando la cotización N° ${guardada.numero}. El número no cambia.`);
+  byId('cliente').focus();
+}
+
+async function abrirNumero(numero) {
+  const mensaje = document.getElementById('cot-abrir-msg');
+  if (!numero) {
+    if (mensaje) mensaje.textContent = 'Escribí el número de cotización.';
+    return;
+  }
+  if (mensaje) mensaje.textContent = 'Buscando…';
+  try {
+    const guardada = await window.cgc.obtenerCotizacion(numero);
+    volcarCotizacion(guardada);
+    if (mensaje) mensaje.textContent = '';
+  } catch (error) {
+    if (mensaje) mensaje.textContent = error.message || 'No se encontró esa cotización.';
+  }
+}
+
+function escaparCot(valor) {
+  return String(valor ?? '').replace(/[&<>"]/g, caracter => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[caracter]));
+}
+
+function pintarCotizaciones() {
+  const cuerpo = document.getElementById('cot-lista');
+  if (!cuerpo) return;
+  const lista = window.__cgcDatos?.cotizaciones || [];
+  const contacto = item => [item.telefono, item.whatsapp && `WhatsApp ${item.whatsapp}`, item.mail].filter(Boolean).join(' · ') || '—';
+  cuerpo.innerHTML = lista.length
+    ? lista.map(item => `<tr><td>${item.numero}</td><td>${escaparCot(item.cliente) || '—'}</td><td>${escaparCot(contacto(item))}</td><td>$${Number(item.total || 0).toLocaleString('es-AR')}</td><td>${item.estado === 'convertida' ? 'Es un pedido' : 'Emitida'}</td><td><button type="button" class="s" data-cot="${item.numero}">Editar</button></td></tr>`).join('')
+    : '<tr><td colspan="6">Todavía no hay cotizaciones guardadas.</td></tr>';
+}
+
 byId('editar').addEventListener('click', () => {
   editando = true;
   byId('fields').disabled = false;
+  habilitarComercial(true);
   mostrarAcciones(true);
   actualizar();
   estado(`Estás editando la cotización N° ${emitida.numero}. El número no cambia.`);
@@ -533,6 +657,7 @@ byId('nueva').addEventListener('click', () => {
   emitida = solicitud = undefined;
   editando = false;
   byId('fields').disabled = false;
+  habilitarComercial(true);
   form.reset();
   prendas.replaceChildren();
   agregarPrenda();
@@ -540,6 +665,16 @@ byId('nueva').addEventListener('click', () => {
   estado('El número se asigna al emitir, no al editar el borrador.');
   byId('cliente').focus();
 });
+
+document.getElementById('cot-abrir')?.addEventListener('click', () => {
+  abrirNumero(Math.trunc(Number(document.getElementById('cot-abrir-n').value)));
+});
+document.getElementById('cot-lista')?.addEventListener('click', evento => {
+  const boton = evento.target.closest('[data-cot]');
+  if (boton) abrirNumero(Number(boton.dataset.cot));
+});
+document.addEventListener('cgc-datos', pintarCotizaciones);
+pintarCotizaciones();
 
 const marca = document.getElementById('logo');
 const cargarLogo = () => { logo = marca; actualizar(); };

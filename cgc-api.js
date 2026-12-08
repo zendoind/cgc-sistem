@@ -46,6 +46,7 @@
     emitirCotizacion: cotizacion => pedir('/api/cotizaciones', { method: 'POST', body: JSON.stringify(cotizacion) }),
     editarCotizacion: (numero, cotizacion) => pedir(`/api/cotizaciones/${numero}`, { method: 'PATCH', body: JSON.stringify(cotizacion) }),
     obtenerCotizacion: numero => pedir(`/api/cotizaciones/${numero}`),
+    importar: datos => pedir('/api/importar', { method: 'POST', body: JSON.stringify(datos) }),
     agregarGasto: gasto => pedir('/api/gastos', { method: 'POST', body: JSON.stringify(gasto) }),
     borrarGasto: id => pedir(`/api/gastos/${id}`, { method: 'DELETE' }),
   };
