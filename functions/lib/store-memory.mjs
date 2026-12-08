@@ -120,9 +120,12 @@ export function createMemoryStore() {
       const actual = db.cotizaciones.find(item => item.numero === numero);
       if (!actual) return null;
       if (actual.estado === 'convertida') {
-        const error = new Error('Esta cotización ya se convirtió en un pedido y no se edita.');
-        error.status = 409;
-        throw error;
+        actual.cliente = cotizacion.cliente;
+        actual.telefono = cotizacion.telefono;
+        actual.whatsapp = cotizacion.whatsapp || '';
+        actual.mail = cotizacion.mail || '';
+        actual.datos = cotizacion.datos;
+        return clonar(actual);
       }
       Object.assign(actual, clonar(cotizacion), {
         numero,

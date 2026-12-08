@@ -3,6 +3,7 @@ import { fechaONull, hoyTucuman } from './dinero.mjs';
 
 const ESTADOS = new Set(['Pendiente', 'En taller', 'Listo', 'Entregado', 'Cancelado']);
 const PAGOS = new Set(['pagado', 'parcial', 'pendiente', 'sena']);
+const MEDIOS = new Set(['', 'efectivo', 'transferencia', 'tarjeta']);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function json(cuerpo, status = 200) {
@@ -32,6 +33,50 @@ function entero(valor, minimo = 0) {
 
 function pesosEnteros(valor) {
   return Math.max(0, Math.round(Number(valor) || 0));
+}
+
+function medioPago(valor) {
+  const limpio = texto(valor, 20).trim();
+  if (!MEDIOS.has(limpio)) fallar('El medio de pago tiene que ser efectivo, transferencia o tarjeta de crédito.');
+  return limpio;
+}
+
+function saldoDe(pedido) {
+  const pagado = Math.max(Number(pedido?.abonado) || 0, Number(pedido?.sena) || 0);
+  return Math.max(0, (Number(pedido?.total) || 0) - pagado);
+}
+
+function presentarPedido(pedido, rol) {
+  const copia = { ...pedido, saldo: saldoDe(pedido) };
+  if (rol === 'empleado') {
+    delete copia.costo;
+    delete copia.cobrado;
+  }
+  return copia;
+}
+
+function presentarCotizacion(cotizacion, rol) {
+  if (rol !== 'empleado' || !cotizacion) return cotizacion;
+  const copia = { ...cotizacion };
+  delete copia.costoEstimado;
+  return copia;
+}
+
+function presentarListado(todo, rol) {
+  const pedidos = (todo.pedidos || []).map(pedido => presentarPedido(pedido, rol));
+  const cotizaciones = (todo.cotizaciones || []).map(cotizacion => presentarCotizacion(cotizacion, rol));
+  if (rol === 'empleado') return { rol, pedidos, cotizaciones, zonas: todo.zonas || [] };
+  return { ...todo, rol: 'dueno', pedidos, cotizaciones };
+}
+
+function firmaPedido(pedido) {
+  const items = (pedido.items || []).map(item => [
+    item.prenda,
+    item.prendaOtra || '',
+    item.cant,
+    ...(item.bs || []).map(bordado => [bordado.zona, bordado.precio]),
+  ]);
+  return JSON.stringify([pedido.cliente, pedido.fecha, pedido.total, pedido.tel || '', pedido.cotizacion || null, items]);
 }
 
 async function leerCuerpo(request) {
@@ -78,6 +123,8 @@ function validarCotizacion(cuerpo) {
     fecha: fechaONull(cuerpo.fecha) || hoyTucuman(),
     cliente: texto(cuerpo.cliente, 100).trim(),
     telefono: texto(cuerpo.telefono, 35).trim(),
+    whatsapp: texto(cuerpo.whatsapp, 35).trim(),
+    mail: texto(cuerpo.mail, 120).trim(),
     datos: texto(cuerpo.datos, 240).trim(),
     costoEstimado: cuerpo.costoEstimado == null || cuerpo.costoEstimado === '' ? null : dinero(cuerpo.costoEstimado),
     matriz,
@@ -120,9 +167,13 @@ function validarPedido(cuerpo) {
   const matriz = pesosEnteros(cuerpo.matriz);
   const total = matriz + limpios.reduce((suma, item) => suma + item.cant * item.bs.reduce((parcial, bordado) => parcial + bordado.precio, 0), 0);
   const pago = PAGOS.has(cuerpo.pago) ? cuerpo.pago : 'pendiente';
+  const sena = pesosEnteros(cuerpo.sena);
   let abonado = pesosEnteros(cuerpo.abonado);
   if (pago === 'pagado') abonado = total;
-  if (pago === 'pendiente') abonado = 0;
+  else if (abonado < sena) abonado = sena;
+  const canal = texto(cuerpo.canal, 40).trim() || 'Presencial';
+  const publicacion = texto(cuerpo.publicacion, 200).trim();
+  if (canal === 'Marketplace' && !publicacion) fallar('Indicá qué publicación de Marketplace.');
   const estado = ESTADOS.has(cuerpo.estado) ? cuerpo.estado : 'Pendiente';
   const id = cuerpo.id == null || cuerpo.id === '' ? null : Math.trunc(Number(cuerpo.id));
   if (id != null && (!Number.isInteger(id) || id < 1)) fallar('El número de pedido no es válido.');
@@ -133,7 +184,10 @@ function validarPedido(cuerpo) {
     fecha: fechaONull(cuerpo.fecha) || hoyTucuman(),
     cliente,
     tel: texto(cuerpo.tel, 40).trim(),
-    canal: texto(cuerpo.canal, 40).trim() || 'Presencial',
+    canal,
+    publicacion: canal === 'Marketplace' ? publicacion : '',
+    medioPago: medioPago(cuerpo.medioPago),
+    medioPagoFinal: medioPago(cuerpo.medioPagoFinal),
     est: texto(cuerpo.est, 40).trim(),
     rubro: texto(cuerpo.rubro, 80).trim(),
     mockups: (Array.isArray(cuerpo.mockups) ? cuerpo.mockups : []).slice(0, 8).map(imagen => String(imagen).slice(0, 500_000)),
@@ -142,7 +196,7 @@ function validarPedido(cuerpo) {
     fsena: fechaONull(cuerpo.fsena) || '',
     items: limpios,
     matriz,
-    sena: pesosEnteros(cuerpo.sena),
+    sena,
     costo: pesosEnteros(cuerpo.costo),
     notas: texto(cuerpo.notas, 2000),
     estado,
@@ -219,30 +273,67 @@ export async function handle(request, { store, env: entorno }) {
     if (!sesion) return json({ error: 'Tenés que ingresar de nuevo.' }, 401);
 
     if (ruta === '/api/datos' && request.method === 'GET') {
-      const todo = await store.listar();
-      if (sesion.rol === 'empleado') {
-        return json({
-          rol: 'empleado',
-          pedidos: todo.pedidos.filter(pedido => pedido.estado !== 'Entregado'),
-          cotizaciones: todo.cotizaciones,
-          zonas: todo.zonas,
-          costos: {},
-          config: { mm: 30 },
-          gastos: [],
-        });
-      }
-      return json({ rol: 'dueno', ...todo });
+      return json(presentarListado(await store.listar(), sesion.rol));
     }
 
     if (ruta === '/api/pedidos' && request.method === 'PUT') {
-      const pedido = validarPedido(await leerCuerpo(request));
-      if (pedido.id) {
-        const existente = await store.obtenerPedido(pedido.id);
-        if (existente && sesion.rol === 'empleado' && existente.estado === 'Entregado') {
-          fallar('Los pedidos entregados los revisa el dueño.', 403);
-        }
+      let pedido = validarPedido(await leerCuerpo(request));
+      if (sesion.rol === 'empleado') {
+        const previo = pedido.id ? await store.obtenerPedido(pedido.id) : null;
+        pedido = { ...pedido, costo: previo?.costo || 0 };
       }
-      return json(await store.guardarPedido(pedido));
+      return json(presentarPedido(await store.guardarPedido(pedido), sesion.rol));
+    }
+
+    if (ruta === '/api/importar' && request.method === 'POST') {
+      const cuerpo = await leerCuerpo(request);
+      const lista = Array.isArray(cuerpo.pedidos) ? cuerpo.pedidos.slice(0, 500) : [];
+      const actual = await store.listar();
+      const actuales = actual.pedidos;
+      let subidos = 0;
+      let omitidos = 0;
+      let rechazados = 0;
+      for (const crudo of lista) {
+        let pedido;
+        try {
+          pedido = validarPedido(crudo);
+        } catch {
+          rechazados += 1;
+          continue;
+        }
+        const porId = pedido.id ? actuales.find(item => item.id === pedido.id) : null;
+        const porCotizacion = pedido.cotizacion ? actuales.find(item => item.cotizacion === pedido.cotizacion) : null;
+        if ((porId && firmaPedido(porId) === firmaPedido(pedido)) || (porCotizacion && firmaPedido(porCotizacion) === firmaPedido(pedido))) {
+          omitidos += 1;
+          continue;
+        }
+        let copia = pedido;
+        if (porId) {
+          copia = {
+            ...copia,
+            id: null,
+            cotizacion: porCotizacion ? null : copia.cotizacion,
+            notas: [copia.notas, `Importado desde un navegador. El número local ${crudo.id} ya existía en la nube.`].filter(Boolean).join('\n'),
+          };
+        } else if (porCotizacion) {
+          copia = { ...copia, cotizacion: null };
+        }
+        let guardado;
+        try {
+          guardado = await store.guardarPedido(copia);
+        } catch (error) {
+          if (!copia.cotizacion || error.status !== 404) throw error;
+          guardado = await store.guardarPedido({ ...copia, cotizacion: null });
+        }
+        actuales.push(guardado);
+        subidos += 1;
+      }
+      let costosGuardados = false;
+      if (sesion.rol === 'dueno' && cuerpo.costos && typeof cuerpo.costos === 'object' && !Array.isArray(cuerpo.costos) && !Object.keys(actual.costos || {}).length && Object.keys(cuerpo.costos).length) {
+        await store.guardarCostos(validarCostos({ costos: cuerpo.costos }));
+        costosGuardados = true;
+      }
+      return json({ subidos, omitidos, rechazados, costosGuardados });
     }
 
     const pedidoRuta = ruta.match(/^\/api\/pedidos\/(\d+)$/);
@@ -272,18 +363,26 @@ export async function handle(request, { store, env: entorno }) {
     }
 
     if (ruta === '/api/cotizaciones' && request.method === 'POST') {
-      return json(await store.crearCotizacion(validarCotizacion(await leerCuerpo(request))), 201);
+      let cotizacion = validarCotizacion(await leerCuerpo(request));
+      if (sesion.rol === 'empleado') cotizacion = { ...cotizacion, costoEstimado: null };
+      return json(presentarCotizacion(await store.crearCotizacion(cotizacion), sesion.rol), 201);
     }
     const cotizacionRuta = ruta.match(/^\/api\/cotizaciones\/(\d+)$/);
     if (cotizacionRuta && request.method === 'GET') {
       const cotizacion = await store.obtenerCotizacion(Number(cotizacionRuta[1]));
       if (!cotizacion) return json({ error: 'No existe esa cotización.' }, 404);
-      return json(cotizacion);
+      return json(presentarCotizacion(cotizacion, sesion.rol));
     }
     if (cotizacionRuta && request.method === 'PATCH') {
-      const actualizada = await store.actualizarCotizacion(Number(cotizacionRuta[1]), validarCotizacion(await leerCuerpo(request)));
+      const numero = Number(cotizacionRuta[1]);
+      let cotizacion = validarCotizacion(await leerCuerpo(request));
+      if (sesion.rol === 'empleado') {
+        const previa = await store.obtenerCotizacion(numero);
+        cotizacion = { ...cotizacion, costoEstimado: previa?.costoEstimado ?? null };
+      }
+      const actualizada = await store.actualizarCotizacion(numero, cotizacion);
       if (!actualizada) return json({ error: 'No existe esa cotización.' }, 404);
-      return json(actualizada);
+      return json(presentarCotizacion(actualizada, sesion.rol));
     }
 
     if (ruta === '/api/gastos' && request.method === 'POST') {

@@ -150,6 +150,7 @@ small{color:var(--mu)}
 <button class="s" id="salir">Salir</button></div>
 <input type="file" id="imp" accept=".json" style="display:none"></header>
 <main>
+<p id="avisoSync" class="alert" hidden></p>
 <section id="panel" style="display:none">
 <div class="card"><div class="g"><div><label>Año</label><select id="py"></select></div><div><label>Mes</label><select id="pm"></select></div><div><label>Margen mínimo aceptable (%)</label><input type="number" id="pmm" min="0" max="100" step="1"></div></div>
 <p style="color:var(--mu);margin-bottom:0" id="pNota"></p></div>
@@ -172,7 +173,8 @@ small{color:var(--mu)}
 <div class="card"><h2>Cliente y fechas</h2><div class="g">
 <div><label>Cliente *</label><input id="cli"></div>
 <div><label>Teléfono / WhatsApp</label><input id="tel"></div>
-<div><label>Canal</label><select id="canal"><option>Presencial</option><option>WhatsApp</option><option>Instagram</option><option>Fan page</option><option>Cliente frecuente</option><option>Recomendación</option></select></div>
+<div><label>Canal</label><select id="canal"><option>Presencial</option><option>WhatsApp</option><option>Instagram</option><option>Fan page</option><option>Cliente frecuente</option><option>Recomendación</option><option>Marketplace</option></select></div>
+<div id="mktW" hidden><label for="mktPub">¿Qué publicación de Marketplace?</label><input id="mktPub" maxlength="200" placeholder="Ej. Remera del catálogo, publicación de gorras…"></div>
 <div><label>Estacionalidad</label><select id="est"><option value="">—</option><option>Tendencia nueva</option><option>Evento</option><option>Ciclo laboral</option><option>Por época del año</option><option>Comercial</option><option>Festividad</option><option>Mascota</option></select></div>
 <div id="rubW" style="display:none"><label>Rubro (ciclo laboral)</label><input id="rub" list="rubL" placeholder="Ej: Gastronomía, Construcción…"><datalist id="rubL"></datalist></div>
 <div><label>Fecha de primer contacto</label><input type="date" id="fcon"></div>
@@ -182,11 +184,12 @@ small{color:var(--mu)}
 <button class="s" id="addI">+ Agregar prenda</button>
 <div class="card" style="margin-top:16px"><h2>Pago y notas</h2><div class="g">
 <div><label>Fecha de seña</label><input type="date" id="fsena"></div>
-<div><label>Cantidad señada ($)</label><input type="number" id="sena" min="0" value="0"></div>
+<div><label>Seña entregada ($)</label><input type="number" id="sena" min="0" value="0"></div>
+<div><label for="medio">Medio de pago de la seña</label><select id="medio"><option value="">—</option><option value="efectivo">Efectivo</option><option value="transferencia">Transferencia</option><option value="tarjeta">Tarjeta de crédito</option></select></div>
 <div><label>Estado de pago</label><select id="pago"><option value="pendiente">Pendiente</option><option value="sena">Seña</option><option value="parcial">Parcial</option><option value="pagado">Pagado</option></select></div>
 <div><label>Monto abonado ($)</label><input type="number" id="abonado" min="0" value="0"></div>
 <div><label>Precio de matriz ($, opcional)</label><input type="number" id="matriz" min="0"></div>
-<div><label>Costo de la prenda para bordar ($, manual)</label><input type="number" id="costo" min="0" value="0"></div>
+<div id="costoW"><label>Costo de la prenda para bordar ($, manual)</label><input type="number" id="costo" min="0" value="0"></div>
 <div><label>Total</label><div class="tot" id="tTot">$0</div></div>
 <div><label>Saldo</label><div class="tot" id="tSal">$0</div></div>
 </div>
@@ -202,13 +205,19 @@ small{color:var(--mu)}
  <div><p class="cot-kicker">CGC BORDADOS <span> / </span> GESTIÓN DEL TALLER</p><h2 id="cot-title">Cotizaciones</h2><p>Prepará un presupuesto a medida y descargalo listo para enviar.</p></div>
  <div class="cot-stamp"><span>N° DE COTIZACIÓN</span><strong id="cot-numero">Sin emitir</strong><small>Numeración automática</small></div>
 </div>
+<div class="card"><h2>Cotizaciones guardadas</h2><p class="w">Abrí una para corregir los datos, las prendas o completar teléfono, WhatsApp y mail. El mail no es obligatorio.</p>
+<div class="g"><div><label for="cot-abrir-n">N° de cotización</label><input id="cot-abrir-n" inputmode="numeric" placeholder="Ej. 4644"></div><div style="align-self:end"><button type="button" class="s" id="cot-abrir">Editar</button></div></div>
+<p class="w" id="cot-abrir-msg"></p>
+<div class="scroll"><table><thead><tr><th>N°</th><th>Cliente</th><th>Contacto</th><th>Total</th><th>Estado</th><th></th></tr></thead><tbody id="cot-lista"></tbody></table></div></div>
 <div class="cot-layout">
  <form id="cot-form">
   <fieldset id="cot-fields" class="cot-fields">
    <div class="card"><h2>Datos del destinatario</h2><div class="cot-meta"><span>Emisión: <strong id="cot-fecha"></strong></span><span>Validez: <strong>5 días</strong></span></div>
     <div class="g"><div><label for="cot-cliente">Nombre o razón social</label><input id="cot-cliente" maxlength="100" placeholder="Ej. María Pérez" autocomplete="off"></div>
-    <div><label for="cot-tel">Teléfono / WhatsApp</label><input id="cot-tel" type="tel" maxlength="35" placeholder="Ej. 381 555 0000" autocomplete="off"></div></div>
-    <label for="cot-datos">Datos adicionales del destinatario</label><textarea id="cot-datos" rows="2" maxlength="240" placeholder="Correo, CUIT, dirección o referencia (opcional)"></textarea>
+    <div><label for="cot-tel">Teléfono</label><input id="cot-tel" type="tel" maxlength="35" placeholder="Ej. 381 555 0000" autocomplete="off"></div>
+    <div><label for="cot-wa">WhatsApp</label><input id="cot-wa" type="tel" maxlength="35" placeholder="Ej. 381 555 0000" autocomplete="off"></div>
+    <div><label for="cot-mail">Mail (opcional)</label><input id="cot-mail" type="email" maxlength="120" placeholder="No es obligatorio" autocomplete="off"></div></div>
+    <label for="cot-datos">Datos adicionales del destinatario</label><textarea id="cot-datos" rows="2" maxlength="240" placeholder="CUIT, dirección o referencia (opcional)"></textarea>
    </div>
    <p class="w">Podés cotizar varias prendas juntas, por ejemplo una remera y una gorra, en el mismo presupuesto.</p>
    <div id="cot-prendas"></div>
@@ -216,7 +225,7 @@ small{color:var(--mu)}
    <p id="cot-seguro-aviso" hidden>Si el valor declarado no coincide con el valor real de la prenda, avisá al vendedor para que actualice el presupuesto completo.</p>
    <div class="card"><h2>Matriz y contacto del taller</h2><div class="g">
     <div><label for="cot-matriz">Matriz / digitalización ($)</label><input id="cot-matriz" type="number" value="15000" required min="0" max="9999999.99" step="0.01"><p class="w">Se cobra una sola vez, aunque haya varias prendas.</p></div>
-    <div><label for="cot-costo">Costo estimado ($, opcional)</label><input id="cot-costo" type="number" min="0" max="9999999.99" step="0.01" placeholder="Para ver el margen"><p class="w">No aparece en el presupuesto del cliente. Sirve para Finanzas.</p></div>
+    <div id="cot-costo-wrap"><label for="cot-costo">Costo estimado ($, opcional)</label><input id="cot-costo" type="number" min="0" max="9999999.99" step="0.01" placeholder="Para ver el margen"><p class="w">No aparece en el presupuesto del cliente. Sirve para Finanzas.</p></div>
     <address class="cot-contact"><strong>Contacto en el presupuesto</strong><span id="cot-direccion">San Martín 650, Local 44 de la Galería Pezza</span><span>WhatsApp: <span id="cot-whatsapp">3814657337</span></span></address>
    </div></div>
   </fieldset>
@@ -232,12 +241,12 @@ small{color:var(--mu)}
 </div>
 </section>
 <section id="lista" style="display:none">
-<div class="card"><input id="q" placeholder="Buscar por cliente o N° de pedido…"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="hc" style="width:auto"> Ocultar cancelados</label></div>
-<div class="card scroll"><table><thead><tr><th>N°</th><th>Cliente</th><th>Entrega</th><th>Total</th><th>Saldo</th><th>Estado</th><th>Pago</th><th></th></tr></thead><tbody id="tb"></tbody></table></div>
+<div class="card"><input id="q" placeholder="Buscar por cliente o N° de pedido…"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="hc" style="width:auto"> Ocultar cancelados</label><p class="w" style="margin:8px 0 0">Total, seña, saldo y en qué etapa va el pedido. El saldo es el total menos los pagos.</p></div>
+<div class="card scroll"><table><thead><tr><th>N°</th><th>Cliente</th><th>Entrega</th><th>Total</th><th>Seña</th><th>Saldo</th><th>Estado</th><th>Pago</th><th>Medio</th><th></th></tr></thead><tbody id="tb"></tbody></table></div>
 </section>
 <section id="entregados" style="display:none">
-<div class="card"><input id="qE" placeholder="Buscar en el historial por cliente o N°…"><p class="w" style="margin:8px 0 0">Pedidos ya entregados. Quedan guardados para consultarlos después.</p></div>
-<div class="card scroll"><table><thead><tr><th>N°</th><th>Cliente</th><th>Entrega</th><th>Total</th><th>Saldo</th><th>Estado</th><th>Pago</th><th></th></tr></thead><tbody id="tbE"></tbody></table></div>
+<div class="card"><input id="qE" placeholder="Buscar en el historial por cliente o N°…"><p class="w" style="margin:8px 0 0">Pedidos ya entregados. Se ve el total, el saldo y si quedó pago.</p></div>
+<div class="card scroll"><table><thead><tr><th>N°</th><th>Cliente</th><th>Entrega</th><th>Total</th><th>Seña</th><th>Saldo</th><th>Estado</th><th>Pago</th><th>Medio</th><th></th></tr></thead><tbody id="tbE"></tbody></table></div>
 </section>
 <section id="fin" style="display:none">
 <div class="card"><div class="g"><div><label>Año</label><select id="fy"></select></div><div><label>Mes</label><select id="fm"></select></div>
@@ -297,6 +306,7 @@ const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){re
 let colaNube=Promise.resolve();
 function errorNube(e){ask('No se pudo guardar en la nube ('+(e&&e.message||e)+'). Los datos de esta pantalla no se perdieron: reintentá.',{info:1})}
 function save(k){
+ relojNube++;
  const trabajo=(async()=>{await colaNube.catch(()=>{});await persistirClave(k)})();
  colaNube=trabajo.catch(()=>{});
  trabajo.catch(errorNube);
@@ -310,6 +320,8 @@ async function persistirClave(k){
 }
 async function persistirPedidos(){
  const previos=new Map(JSON.parse(pedidosSnapshot||'[]').map(p=>[p.id,JSON.stringify(p)]));
+ const idsABorrar=[...previos.keys()].filter(id=>id!=null&&!pedidos.some(p=>p.id===id));
+ if(!pedidos.length&&idsABorrar.length>1)throw new Error('La lista llegó vacía y no se borraron los pedidos de la nube.');
  for(const p of pedidos){
   if(p.id==null||previos.get(p.id)!==JSON.stringify(p)){
    const guardado=await cgc.guardarPedido(p);
@@ -329,8 +341,12 @@ const opts=(a,v)=>a.map(x=>`<option${x===v?' selected':''}>${esc(x)}</option>`).
 const sub=it=>Math.round((+it.cant||0)*it.bs.reduce((s,b)=>s+(+b.precio||0),0));
 const total=a=>a.reduce((s,it)=>s+sub(it),0);
 const abonadoDe=p=>p.abonado!=null?+p.abonado||0:(p.cobrado?(p.total||0):(p.sena||0));
-const saldo=p=>Math.max(0,(p.total||0)-abonadoDe(p));
+const saldo=p=>Math.max(0,(p.total||0)-Math.max(abonadoDe(p),+p.sena||0));
 const PAGOS=[['pendiente','Pendiente'],['sena','Seña'],['parcial','Parcial'],['pagado','Pagado']];
+const MEDIOS=[['efectivo','Efectivo'],['transferencia','Transferencia'],['tarjeta','Tarjeta de crédito']];
+const medioTxt=v=>(MEDIOS.find(x=>x[0]===v)||['',v||'—'])[1];
+const esDueno=()=>document.body.dataset.rol==='dueno';
+let relojNube=0;
 
 /* ---------- Diálogos propios ---------- */
 function ask(msg,o={}){return new Promise(res=>{
@@ -385,14 +401,15 @@ function warn(i,j){
  e.style.color=x?'var(--wr)':'var(--mu)';
 }
 function totals(){
- const t=total(items)+Math.round(+$('matriz').value||0),pago=$('pago').value;
+ const t=total(items)+Math.round(+$('matriz').value||0),pago=$('pago').value,sena=Math.round(+$('sena').value||0);
  if(pago==='pagado')$('abonado').value=t;
- else if(pago==='sena')$('abonado').value=Math.round(+$('sena').value||0);
- else if(pago==='pendiente')$('abonado').value=0;
- const a=Math.round(+$('abonado').value||0);
+ else if(pago==='sena'||pago==='pendiente')$('abonado').value=sena;
+ const a=Math.max(Math.round(+$('abonado').value||0),sena);
  $('tTot').textContent=$$(t);$('tSal').textContent=$$(Math.max(0,t-a));
 }
-$('sena').oninput=totals;$('matriz').oninput=totals;$('pago').onchange=totals;$('abonado').oninput=()=>{$('pago').value='parcial';const t=total(items)+Math.round(+$('matriz').value||0),a=Math.round(+$('abonado').value||0);$('tTot').textContent=$$(t);$('tSal').textContent=$$(Math.max(0,t-a))};
+$('sena').oninput=totals;$('matriz').oninput=totals;$('pago').onchange=totals;$('abonado').oninput=()=>{$('pago').value='parcial';const t=total(items)+Math.round(+$('matriz').value||0),a=Math.max(Math.round(+$('abonado').value||0),Math.round(+$('sena').value||0));$('tTot').textContent=$$(t);$('tSal').textContent=$$(Math.max(0,t-a))};
+function mostrarMarketplace(){$('mktW').hidden=$('canal').value!=='Marketplace'}
+$('canal').addEventListener('change',()=>{mostrarMarketplace();if($('canal').value==='Marketplace')$('mktPub').focus()});
 $('items').addEventListener('input',e=>{const g=e.target.dataset;if(g.k===undefined)return;
  const it=items[g.i],o=g.g!==undefined?it.grilla[g.g]:g.j!==undefined?it.bs[g.j]:it;o[g.k]=e.target.value;
  if(g.k==='colorModo'){renderItems();return}
@@ -424,8 +441,8 @@ function rubVis(){$('rubW').style.display=$('est').value==='Ciclo laboral'?'':'n
 $('est').addEventListener('change',rubVis);
 function limpiar(){
  editId=null;cotizacionVinculo=null;items=[newItem()];mocks=[];renderMock();subT('ped');
- ['cli','tel','fcon','ent','fsena','notas','matriz','cotN'].forEach(i=>$(i).value='');
- $('canal').selectedIndex=0;$('est').selectedIndex=0;$('rub').value='';rubVis();$('sena').value=0;$('costo').value=0;$('pago').value='pendiente';$('abonado').value=0;$('cotFillMsg').textContent='';
+ ['cli','tel','fcon','ent','fsena','notas','matriz','cotN','mktPub'].forEach(i=>$(i).value='');
+ $('canal').selectedIndex=0;mostrarMarketplace();$('est').selectedIndex=0;$('rub').value='';rubVis();$('sena').value=0;$('costo').value=0;$('medio').value='';$('pago').value='pendiente';$('abonado').value=0;$('cotFillMsg').textContent='';
  $('save').textContent='Guardar pedido';renderItems();
 }
 $('clr').onclick=limpiar;
@@ -453,13 +470,14 @@ function zonaDesdeCotizacion(nombre){
 }
 $('save').onclick=async()=>{
  if(!$('cli').value.trim()){ask('Falta el nombre del cliente.',{info:1});return}
+ if($('canal').value==='Marketplace'&&!$('mktPub').value.trim()){mostrarMarketplace();ask('Indicá qué publicación de Marketplace.',{info:1});$('mktPub').focus();return}
  const old=pedidos.find(p=>p.id===editId);
  const pago=$('pago').value;
  const p={id:editId||null,
   fecha:old?old.fecha:new Date().toLocaleDateString('en-CA'),
-  cliente:$('cli').value.trim(),tel:$('tel').value.trim(),canal:$('canal').value,est:$('est').value,rubro:$('est').value==='Ciclo laboral'?$('rub').value.trim():'',
+  cliente:$('cli').value.trim(),tel:$('tel').value.trim(),canal:$('canal').value,publicacion:$('canal').value==='Marketplace'?$('mktPub').value.trim():'',est:$('est').value,rubro:$('est').value==='Ciclo laboral'?$('rub').value.trim():'',
   mockups:[...mocks],contacto:$('fcon').value,entrega:$('ent').value,fsena:$('fsena').value,items:JSON.parse(JSON.stringify(items)),
-  matriz:Math.round(+$('matriz').value||0),sena:Math.round(+$('sena').value||0),costo:Math.round(+$('costo').value||0),notas:$('notas').value,
+  matriz:Math.round(+$('matriz').value||0),sena:Math.round(+$('sena').value||0),medioPago:$('medio').value,medioPagoFinal:old?.medioPagoFinal||'',costo:esDueno()?Math.round(+$('costo').value||0):(old?.costo||0),notas:$('notas').value,
   estado:old?old.estado:'Pendiente',pago,abonado:Math.round(+$('abonado').value||0),cobrado:pago==='pagado',cotizacion:cotizacionVinculo||old?.cotizacion||null,
   puntadas:old?old.puntadas||0:0,fentregado:old?.fentregado||'',fcanc:old?.fcanc||'',motivo:old?.motivo||'',prev:old?.prev||''};
  p.total=total(p.items)+p.matriz;
@@ -480,35 +498,64 @@ $('mockIn').onchange=e=>{Promise.all([...e.target.files].map(f=>new Promise(r=>r
 $('mockList').onclick=e=>{const k=e.target.dataset.m;if(k!==undefined){mocks.splice(k,1);renderMock()}};
 
 /* ---------- Lista ---------- */
+function mediosDe(p){
+ const partes=[];
+ if(p.medioPago)partes.push('Seña: '+medioTxt(p.medioPago));
+ if(p.medioPagoFinal)partes.push('Final: '+medioTxt(p.medioPagoFinal));
+ if(p.canal==='Marketplace'&&p.publicacion)partes.push(esc(p.publicacion));
+ return partes.join('<br>')||'—';
+}
 function filaPedido(p){
  const pago=PAGOS.map(([v,n])=>`<option value="${v}"${p.pago===v?' selected':''}>${n}</option>`).join('');
  const cot=p.cotizacion?`<br><small>Cot. N° ${esc(p.cotizacion)}</small>`:'';
+ const negocio=esDueno()?' <button class="s" data-rn>Recibo negocio</button>':'';
+ const borrar=esDueno()||p.estado!=='Entregado'?` <button class="s" data-x title="Eliminar pedido">${TRASH}</button>`:'';
  return p.estado==='Cancelado'?`<tr data-id="${p.id}" style="opacity:.65">
  <td>${p.id}</td><td>${esc(p.cliente)}<br><small>${esc(p.tel)}</small>${cot}</td><td>${esc(p.entrega)||'—'}</td>
- <td><s>${$$(p.total)}</s></td><td>—</td>
- <td><b style="color:var(--wr)">Cancelado</b><br><small>${esc(p.fcanc||'')} ${esc(p.motivo||'')}</small></td><td>—</td>
- <td><button class="s" data-re>Reactivar</button> <button class="s" data-x title="Eliminar pedido">${TRASH}</button></td></tr>`:`<tr data-id="${p.id}">
+ <td><s>${$$(p.total)}</s></td><td>${$$(p.sena||0)}</td><td>—</td>
+ <td><b style="color:var(--wr)">Cancelado</b><br><small>${esc(p.fcanc||'')} ${esc(p.motivo||'')}</small></td><td>—</td><td>${mediosDe(p)}</td>
+ <td><button class="s" data-re>Reactivar</button>${borrar}</td></tr>`:`<tr data-id="${p.id}">
  <td>${p.id}</td><td>${esc(p.cliente)}<br><small>${esc(p.tel)}</small>${cot}</td><td>${esc(p.entrega)||'—'}</td>
- <td>${$$(p.total)}</td><td>${$$(saldo(p))}</td>
+ <td>${$$(p.total)}</td><td>${$$(p.sena||0)}</td><td>${$$(saldo(p))}</td>
  <td><select data-e data-st="${esc(p.estado)}">${opts(ESTADOS,p.estado)}</select></td>
- <td><select data-pago>${pago}</select></td>
- <td><button class="s" data-ed>Editar</button> <button class="s" data-ft>Ficha taller</button> <button class="s" data-rc>Recibo cliente</button> <button class="s" data-rn>Recibo negocio</button> <button class="s" data-wa>WhatsApp</button> ${p.estado==='Entregado'?'':'<button class="s" data-cn>Cancelar pedido</button> '}<button class="s" data-x title="Eliminar pedido">${TRASH}</button></td></tr>`;
+ <td><select data-pago>${pago}</select></td><td>${mediosDe(p)}</td>
+ <td><button class="s" data-ed>Editar</button> <button class="s" data-ft>Ficha taller</button> <button class="s" data-rc>Recibo cliente</button>${negocio} <button class="s" data-wa>WhatsApp</button> ${p.estado==='Entregado'?'':'<button class="s" data-cn>Cancelar pedido</button> '}${borrar}</td></tr>`;
 }
 function renderLista(){
  const q=$('q').value.toLowerCase(),hc=$('hc').checked;
  const lista=pedidos.filter(p=>p.estado!=='Entregado'&&!(hc&&p.estado==='Cancelado')&&(!q||p.cliente.toLowerCase().includes(q)||String(p.id)===q)).sort((a,b)=>b.id-a.id);
- $('tb').innerHTML=lista.map(filaPedido).join('')||'<tr><td colspan="8">Sin pedidos en curso.</td></tr>';
+ $('tb').innerHTML=lista.map(filaPedido).join('')||'<tr><td colspan="10">Sin pedidos en curso.</td></tr>';
 }
 function renderEntregados(){
  const q=$('qE').value.toLowerCase();
  const lista=pedidos.filter(p=>p.estado==='Entregado'&&(!q||p.cliente.toLowerCase().includes(q)||String(p.id)===q)).sort((a,b)=>b.id-a.id);
- $('tbE').innerHTML=lista.map(filaPedido).join('')||'<tr><td colspan="8">Todavía no hay pedidos entregados.</td></tr>';
+ $('tbE').innerHTML=lista.map(filaPedido).join('')||'<tr><td colspan="10">Todavía no hay pedidos entregados.</td></tr>';
 }
 $('q').oninput=renderLista;$('hc').onchange=renderLista;$('qE').oninput=renderEntregados;
-function cambioPedido(e){
- const p=pedidos.find(x=>x.id==e.target.closest('tr').dataset.id);if(!p)return;
- if(e.target.dataset.e!==undefined){p.estado=e.target.value;if(p.estado==='Entregado'){if(!p.fentregado)p.fentregado=PHoy()}else p.fentregado=''}
- if(e.target.dataset.pago!==undefined){p.pago=e.target.value;if(p.pago==='pagado')p.abonado=p.total||0;if(p.pago==='pendiente')p.abonado=0;if(p.pago==='sena')p.abonado=p.sena||0;p.cobrado=p.pago==='pagado'}
+function pedirCobro(falta){return new Promise(res=>{
+ const d=document.createElement('div');
+ d.style.cssText='position:fixed;inset:0;background:#050c1acc;backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:16px;z-index:99';
+ d.innerHTML=`<div class="card dlg" style="max-width:420px;width:100%;margin:0"><h2>Cobro final</h2><p style="margin-top:0">Al marcarlo entregado, registrá lo que se cobra ahora. El saldo queda en el total menos la seña y este pago.</p><label for="dlgMonto">Monto que se cobra ahora ($)</label><input id="dlgMonto" type="number" min="0" value="${falta}"><label for="dlgMedio">Medio de pago</label><select id="dlgMedio">${MEDIOS.map(([v,n])=>`<option value="${v}">${n}</option>`).join('')}</select><p id="dlgMal" class="mal"></p><div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px"><button class="s" data-r="0">Cancelar</button><button data-r="1">Marcar entregado</button></div></div>`;
+ d.onclick=e=>{if(e.target.dataset.r==='0'){d.remove();res(null);return}if(e.target.dataset.r!=='1')return;const medio=d.querySelector('#dlgMedio').value;if(!medio){d.querySelector('#dlgMal').textContent='Elegí el medio de pago.';return}const monto=Math.max(0,Math.round(+d.querySelector('#dlgMonto').value||0));d.remove();res({monto,medio})};
+ document.body.appendChild(d);d.querySelector('#dlgMedio').focus()})}
+async function cambioPedido(e){
+ const id=e.target.closest('tr')?.dataset.id;const p=pedidos.find(x=>String(x.id)===String(id));if(!p)return;
+ relojNube++;
+ if(e.target.dataset.e!==undefined){
+  const nuevo=e.target.value;
+  if(nuevo==='Entregado'&&p.estado!=='Entregado'){
+   const cobro=await pedirCobro(saldo(p));
+   const actual=pedidos.find(x=>String(x.id)===String(id))||p;
+   if(!cobro){e.target.value=actual.estado;e.target.dataset.st=actual.estado;return}
+   actual.abonado=Math.min(actual.total||0,abonadoDe(actual)+cobro.monto);
+   actual.medioPagoFinal=cobro.medio;
+   actual.estado='Entregado';
+   if(!actual.fentregado)actual.fentregado=PHoy();
+   actual.pago=actual.abonado>=(actual.total||0)?'pagado':(actual.abonado>0?(actual.sena&&actual.abonado<=actual.sena?'sena':'parcial'):'pendiente');
+   actual.cobrado=actual.pago==='pagado';
+  }else{p.estado=nuevo;if(p.estado==='Entregado'){if(!p.fentregado)p.fentregado=PHoy()}else{p.fentregado='';p.medioPagoFinal=''}}
+ }
+ if(e.target.dataset.pago!==undefined){p.pago=e.target.value;if(p.pago==='pagado')p.abonado=p.total||0;if(p.pago==='pendiente')p.abonado=p.sena||0;if(p.pago==='sena')p.abonado=Math.max(p.sena||0,p.abonado||0);p.cobrado=p.pago==='pagado'}
  save('pedidos_bordados');renderLista();renderEntregados();
 }
 async function clickPedido(e){
@@ -516,9 +563,9 @@ async function clickPedido(e){
  const p=pedidos.find(x=>x.id==tr.dataset.id),g=e.target.dataset;if(!p)return;
  if(g.ed!==undefined){
   editId=p.id;cotizacionVinculo=p.cotizacion||null;items=JSON.parse(JSON.stringify(p.items)).map(norm);mocks=[...(p.mockups||[])];renderMock();subT('ped');
-  $('cli').value=p.cliente;$('tel').value=p.tel;$('canal').value=p.canal;$('est').value=p.est;$('rub').value=p.rubro||'';rubVis();
+  $('cli').value=p.cliente;$('tel').value=p.tel;$('canal').value=p.canal||'Presencial';$('mktPub').value=p.publicacion||'';mostrarMarketplace();$('est').value=p.est;$('rub').value=p.rubro||'';rubVis();
   $('fcon').value=p.contacto||'';$('ent').value=p.entrega;$('fsena').value=p.fsena||'';
-  $('matriz').value=p.matriz||'';$('sena').value=p.sena;$('costo').value=p.costo;$('notas').value=p.notas;
+  $('matriz').value=p.matriz||'';$('sena').value=p.sena;$('medio').value=p.medioPago||'';$('costo').value=esDueno()?(p.costo||0):'';$('notas').value=p.notas;
   $('pago').value=p.pago||'pendiente';$('abonado').value=abonadoDe(p);$('cotN').value=p.cotizacion||'';
   $('save').textContent='Guardar cambios (N° '+p.id+')';show('nuevo');
  }
@@ -674,7 +721,7 @@ function waDialog(p){
  <label>Comprobante para el cliente (imagen JPG)</label><img class="wa-prev" id="waPrev" alt="Vista previa del comprobante del cliente">
  <p class="wa-note">WhatsApp no permite adjuntar archivos desde un enlace: ${canShare?'usá <b>Compartir imagen</b> para mandar el comprobante junto al mensaje, o ':''}descargá la imagen del cliente y adjuntala en el chat. El comprobante del negocio es de uso interno: no lo envíes al cliente.</p>
  <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end;margin-top:14px">
-  <button class="s" data-a="close">Cerrar</button><button class="s" data-a="neg">JPG del negocio</button><button class="s" data-a="cli">JPG del cliente</button>${canShare?'<button class="s" data-a="share">Compartir imagen</button>':''}<button data-a="open">Abrir WhatsApp</button></div></div>`;
+  <button class="s" data-a="close">Cerrar</button>${esDueno()?'<button class="s" data-a="neg">JPG del negocio</button>':''}<button class="s" data-a="cli">JPG del cliente</button>${canShare?'<button class="s" data-a="share">Compartir imagen</button>':''}<button data-a="open">Abrir WhatsApp</button></div></div>`;
  const msg=d.querySelector('#waMsg'),W_=d.querySelector('#waW'),img=d.querySelector('#waPrev');
  const upd=async()=>{msg.value=waMsg(p,t);
   W_.textContent=t==='sena'&&!(p.sena>0)?'Este pedido no tiene seña cargada.':t==='total'&&saldo(p)>0?'Este pedido figura con saldo pendiente (cambiá el estado de pago si ya lo pagó).':t==='saldo'&&p.cobrado?'El saldo de este pedido ya figura como cobrado.':'';
@@ -931,11 +978,10 @@ function renderPanel(){
   :'<tr><td>No hay pedidos atrasados ✓</td></tr>'}
 $('py').onchange=$('pm').onchange=renderPanel;
 setInterval(()=>{if($('panel').style.display!=='none')renderPanel()},3000);
-window.addEventListener('storage',()=>{pedidos=load('pedidos_bordados',[]);pedidos.forEach(p=>p.items.forEach(norm));COSTOS=load('costos_bordados',{});if($('panel').style.display!=='none')renderPanel()});
 
 /* ---------- Navegación y copias ---------- */
 async function show(t){
- if(document.body.dataset.rol==='empleado'&&!['nuevo','cotizaciones','lista'].includes(t))t='nuevo';
+ if(document.body.dataset.rol==='empleado'&&!['nuevo','cotizaciones','lista','entregados'].includes(t))t='nuevo';
  if(['lista','entregados','panel','fin','costos'].includes(t)&&editId==null&&cgc.sesion()){try{aplicarDatos(await cgc.cargar())}catch(e){}}
  ['panel','nuevo','cotizaciones','lista','entregados','fin','costos','zonas'].forEach(s=>$(s).style.display=s===t?'':'none');
  document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
@@ -962,36 +1008,110 @@ function aplicarDatos(datos){
  if(datos.zonas?.length)ZONAS=datos.zonas;
  pedidosSnapshot=JSON.stringify(pedidos);
  if($('pmm'))$('pmm').value=PCFG.mm;
+ window.__cgcDatos=datos;
+ document.dispatchEvent(new CustomEvent('cgc-datos',{detail:datos}));
 }
 function aplicarRol(rol){
  document.body.dataset.rol=rol;
- document.querySelectorAll('.tab').forEach(b=>{b.hidden=rol!=='dueno'&&!['nuevo','cotizaciones','lista'].includes(b.dataset.t)});
+ document.querySelectorAll('.tab').forEach(b=>{b.hidden=rol!=='dueno'&&!['nuevo','cotizaciones','lista','entregados'].includes(b.dataset.t)});
  $('exp').hidden=$('impB').hidden=rol!=='dueno';
+ $('costoW').hidden=rol!=='dueno';
+ const costoCot=$('cot-costo-wrap');if(costoCot)costoCot.hidden=rol!=='dueno';
 }
-async function ofrecerLocal(){
- if(localStorage.getItem('cgc_nube_importado'))return;
- const locales=load('pedidos_bordados',null);
- if(!Array.isArray(locales)||!locales.length)return;
- const subir=await ask('En este navegador hay '+locales.length+' pedidos guardados solo en este equipo. ¿Subirlos a la nube para verlos en el celular y en otras computadoras?'+(pedidos.length?'\nLa nube ya tiene datos: los números iguales se actualizan.':''),{ok:'Subir a la nube',no:'Ahora no'});
- if(!subir){localStorage.setItem('cgc_nube_importado','0');return}
- pedidos=locales.map(normPedido);
- const zonasLocal=load('zonas_bordados',null),costosLocal=load('costos_bordados',null);
- if(zonasLocal)ZONAS=zonasLocal;
- if(costosLocal&&document.body.dataset.rol==='dueno')COSTOS=costosLocal;
- pedidosSnapshot='[]';
- await save('pedidos_bordados');
- if(zonasLocal&&document.body.dataset.rol==='dueno')await save('zonas_bordados');
- if(costosLocal&&document.body.dataset.rol==='dueno')await save('costos_bordados');
- localStorage.setItem('cgc_nube_importado','1');
+function avisar(texto){const el=$('avisoSync');el.hidden=!texto;el.textContent=texto||''}
+function pedidosGuardadosEn(valor){
+ if(Array.isArray(valor))return valor.filter(p=>p&&typeof p==='object'&&(p.cliente||p.items));
+ if(valor&&Array.isArray(valor.pedidos))return valor.pedidos.filter(p=>p&&typeof p==='object'&&(p.cliente||p.items));
+ return [];
+}
+async function leerIndexed(){
+ if(!indexedDB?.databases)return [];
+ const encontrados=[];
+ let bases=[];
+ try{bases=await indexedDB.databases()}catch(e){return []}
+ for(const info of bases){
+  if(!info?.name||!/cgc|pedido|bordado/i.test(info.name))continue;
+  try{
+   const db=await new Promise((res,rej)=>{const req=indexedDB.open(info.name);req.onsuccess=()=>res(req.result);req.onerror=()=>rej(req.error)});
+   for(const nombre of db.objectStoreNames){
+    const filas=await new Promise(res=>{const tx=db.transaction(nombre,'readonly');const q=tx.objectStore(nombre).getAll();q.onsuccess=()=>res(q.result||[]);q.onerror=()=>res([])});
+    encontrados.push(...pedidosGuardadosEn(filas));
+   }
+   db.close();
+  }catch(e){}
+ }
+ return encontrados;
+}
+async function subirLocales(){
+ const claves=[];
+ const pedidosLocal=[];
+ for(let i=0;i<localStorage.length;i++)claves.push(localStorage.key(i));
+ const usadas=[];
+ for(const clave of claves){
+  if(!clave||clave==='cgc_sesion')continue;
+  const lista=pedidosGuardadosEn(load(clave,null));
+  if(!lista.length)continue;
+  pedidosLocal.push(...lista);
+  usadas.push(clave);
+ }
+ try{pedidosLocal.push(...await leerIndexed())}catch(e){}
+ const vistos=new Set();
+ const unicos=pedidosLocal.filter(p=>{const id=p.id??p.numero??JSON.stringify([p.cliente,p.fecha,p.total]);if(vistos.has(id))return false;vistos.add(id);return true});
+ const costosLocal=esDueno()?load('costos_bordados',null):null;
+ if(!unicos.length&&!(costosLocal&&typeof costosLocal==='object'&&Object.keys(costosLocal).length)){
+  usadas.forEach(clave=>localStorage.removeItem(clave));
+  localStorage.removeItem('cgc_nube_importado');
+  return;
+ }
+ let subidos=0,omitidos=0;
+ const fallidos=[];
+ for(const pedido of unicos){
+  try{
+   const res=await cgc.importar({pedidos:[pedido]});
+   subidos+=res.subidos||0;omitidos+=res.omitidos||0;
+   if(res.rechazados)fallidos.push(pedido);
+  }catch(e){fallidos.push(pedido)}
+ }
+ if(esDueno()&&costosLocal&&typeof costosLocal==='object'&&Object.keys(costosLocal).length){
+  try{const res=await cgc.importar({pedidos:[],costos:costosLocal});if(res.costosGuardados)localStorage.removeItem('costos_bordados')}catch(e){}
+ }
+ if(fallidos.length){usadas.filter(clave=>clave!=='pedidos_bordados').forEach(clave=>localStorage.removeItem(clave));localStorage.setItem('pedidos_bordados',JSON.stringify(fallidos))}
+ else{usadas.forEach(clave=>localStorage.removeItem(clave));if(indexedDB?.databases)indexedDB.databases().then(bases=>bases.forEach(info=>{if(info?.name&&/cgc|pedido|bordado/i.test(info.name))indexedDB.deleteDatabase(info.name)})).catch(()=>{})}
+ localStorage.removeItem('cgc_nube_importado');
+ if(subidos>0)avisar(subidos===1?'Se subió 1 pedido local.':'Se subieron '+subidos+' pedidos locales.');
+ else if(fallidos.length)avisar('Hay pedidos de este navegador que no se pudieron subir. Quedan guardados en este equipo.');
+}
+async function refrescarNube(){
+ if(!cgc.sesion()||!$('login').hidden||editId!=null)return;
+ const marca=++relojNube;
+ await colaNube.catch(()=>{});
+ if(marca!==relojNube||editId!=null)return;
+ try{
+  const datos=await cgc.cargar();
+  if(marca!==relojNube||editId!=null)return;
+  aplicarDatos(datos);
+  const visible=['panel','lista','entregados','fin','costos','zonas'].find(id=>$(id).style.display!=='none');
+  if(visible==='lista')renderLista();
+  else if(visible==='entregados')renderEntregados();
+  else if(visible==='panel')renderPanel();
+  else if(visible==='fin')renderFin();
+  else if(visible==='costos')renderCostos();
+  else if(visible==='zonas')renderZonas();
+ }catch(e){}
 }
 async function boot(){
  const s=cgc.sesion();
  if(!s){$('login').hidden=false;return}
  $('login').hidden=true;aplicarRol(s.rol);
- try{aplicarDatos(await cgc.cargar());await ofrecerLocal()}catch(e){ask('No se pudo leer la nube ('+e.message+').',{info:1})}
+ if(navigator.serviceWorker)navigator.serviceWorker.getRegistrations().then(lista=>lista.forEach(reg=>reg.unregister())).catch(()=>{});
+ if(window.caches)caches.keys().then(claves=>claves.forEach(clave=>caches.delete(clave))).catch(()=>{});
+ try{aplicarDatos(await cgc.cargar());await subirLocales();aplicarDatos(await cgc.cargar())}catch(e){ask('No se pudo leer la nube ('+e.message+').',{info:1})}
  limpiar();
  show(location.pathname.replace(/\/$/,'')==='/cotizaciones'?'cotizaciones':(s.rol==='dueno'?'panel':'nuevo'));
 }
+setInterval(()=>{if(document.visibilityState==='visible')refrescarNube()},4000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refrescarNube()});
+window.addEventListener('focus',()=>refrescarNube());
 $('loginForm').onsubmit=async e=>{e.preventDefault();$('loginErr').textContent='Ingresando…';
  try{await cgc.entrar($('clave').value);$('clave').value='';$('loginErr').textContent='';await boot()}
  catch(err){$('loginErr').textContent=err.message||'No se pudo ingresar.'}};
