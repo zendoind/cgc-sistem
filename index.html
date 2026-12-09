@@ -99,12 +99,39 @@ select[data-pago]{min-width:8.6rem}
 img.lg{max-height:70px;border:1px solid var(--bd);border-radius:8px}
 small{color:var(--mu)}
 
+.lista-meta{margin:6px 0 0}
+.ver-mas{margin-top:10px}
+.lista-acciones{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;margin-top:8px}
+.lista-acciones label{margin:0}
+.avisos-h{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.avisos-h h2{margin:0}
+.aviso-bloque{margin:0 0 12px}
+.aviso-bloque h3{margin:0 0 4px;font-size:14px;color:var(--bl)}
+.aviso-bloque ul{margin:6px 0 0;padding-left:18px}
+.aviso-bloque p{margin:4px 0}
+.pedidos{display:flex;flex-direction:column;gap:12px}
+.pedido{border:1px solid var(--bd);border-left:5px solid var(--bl);border-radius:14px;padding:12px 14px;background:var(--fld)}
+.pedido.cancelado{opacity:.72;border-left-color:var(--wr)}
+.pedido-top{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;margin-bottom:8px}
+.pedido-top strong{font-size:18px;color:var(--bl)}
+.pedido-datos{display:grid;grid-template-columns:repeat(auto-fit,minmax(132px,1fr));gap:8px 12px;margin-bottom:10px}
+.pedido-datos small{display:block;font-weight:800;font-size:11px;letter-spacing:.03em;text-transform:uppercase}
+.pedido-datos b{font-size:16px}
+.pedido-datos select{width:100%}
+.acc{display:flex;flex-direction:column;gap:8px}
+.acc-g{display:flex;flex-wrap:wrap;gap:6px}
+.acc-l{flex:1 0 100%;font-size:11px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--mu)}
+.acc-g .s{margin:0;min-height:40px;padding:8px 10px;font-size:13px;line-height:1.2;flex:1 1 9.2rem;text-align:center}
+.vacio{margin:0;color:var(--mu)}
 @media(max-width:820px){
  header{padding:12px 12px 0}
  .brand{margin-right:auto}
  .tabs{order:3;flex-basis:100%;overflow-x:auto;margin-right:0}
  .acts{flex-basis:100%;justify-content:flex-end;padding:0 0 8px}
  header h1{font-size:17px}
+ .ver-mas{width:100%}
+ .acc-g .s{flex:1 1 calc(50% - 6px)}
+ .pedido-datos{grid-template-columns:1fr 1fr}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 .alert{border:1px solid var(--bd);border-left:5px solid var(--wr);border-radius:8px;background:var(--fld);padding:8px 12px;margin:6px 0;font-size:14px}
@@ -117,7 +144,7 @@ small{color:var(--mu)}
 #login img{width:64px;height:64px;border-radius:50%;display:block;margin:0 auto 10px;outline:2px solid var(--or);outline-offset:3px}
 .tab[hidden],button[hidden]{display:none!important}
 @media print{
- header,#login,button,.seg{display:none!important}
+ header,#login,button,.seg,#avisosEntrada,.lista-q,.lista-meta{display:none!important}
  main{max-width:none;padding:0}
  section{display:none!important}
  section.imprimir{display:block!important}
@@ -151,6 +178,10 @@ small{color:var(--mu)}
 <input type="file" id="imp" accept=".xlsx,.xlsm,.xls,.json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none"></header>
 <main>
 <p id="avisoSync" class="alert" hidden></p>
+<div id="avisosEntrada" class="card" hidden>
+ <div class="avisos-h"><h2>Para tener en cuenta</h2><button type="button" class="s" id="avisosOcultar">Ocultar</button></div>
+ <div id="avisosEntradaLista"></div>
+</div>
 <section id="panel" style="display:none">
 <div class="card"><div class="g"><div><label>Año</label><select id="py"></select></div><div><label>Mes</label><select id="pm"></select></div><div><label>Margen mínimo aceptable (%)</label><input type="number" id="pmm" min="0" max="100" step="1"></div></div>
 <p style="color:var(--mu);margin-bottom:0" id="pNota"></p></div>
@@ -205,10 +236,12 @@ small{color:var(--mu)}
  <div><p class="cot-kicker">CGC BORDADOS <span> / </span> GESTIÓN DEL TALLER</p><h2 id="cot-title">Cotizaciones</h2><p>Prepará un presupuesto a medida y descargalo listo para enviar.</p></div>
  <div class="cot-stamp"><span>N° DE COTIZACIÓN</span><strong id="cot-numero">Sin emitir</strong><small>Numeración automática</small></div>
 </div>
-<div class="card"><h2>Cotizaciones guardadas</h2><p class="w">Se listan las 5 más recientes. Para una anterior, buscala por número: aparece en la lista y la podés abrir con Editar. El mail no es obligatorio.</p>
-<div class="g"><div><label for="cot-abrir-n">Buscar por N° de cotización</label><input id="cot-abrir-n" inputmode="numeric" placeholder="Ej. 4644" autocomplete="off"></div><div style="align-self:end"><button type="button" class="s" id="cot-abrir">Buscar</button></div></div>
+<div class="card"><h2>Cotizaciones guardadas</h2><p class="w">Se muestran 10, de la más reciente a la más vieja. + Ver más carga otras 10. El buscador filtra todas, por número, cliente o contacto (teléfono, WhatsApp o mail). El mail no es obligatorio.</p>
+<input id="qCotGuardadas" class="lista-q" data-lista="cotGuardadas" placeholder="Buscar por número, cliente o contacto…" autocomplete="off">
+<p class="w lista-meta" id="metaCotGuardadas"></p>
 <p class="w" id="cot-abrir-msg"></p>
-<div class="scroll"><table><thead><tr><th>N°</th><th>Cliente</th><th>Contacto</th><th>Total</th><th>Estado</th><th></th></tr></thead><tbody id="cot-lista"></tbody></table></div></div>
+<div class="scroll"><table><thead><tr><th>N°</th><th>Cliente</th><th>Contacto</th><th>Total</th><th>Estado</th><th></th></tr></thead><tbody id="cot-lista"></tbody></table></div>
+<button type="button" class="s ver-mas" data-lista="cotGuardadas" hidden>+ Ver más</button></div>
 <div class="cot-layout">
  <form id="cot-form">
   <fieldset id="cot-fields" class="cot-fields">
@@ -241,12 +274,19 @@ small{color:var(--mu)}
 </div>
 </section>
 <section id="lista" style="display:none">
-<div class="card"><input id="q" placeholder="Buscar por cliente o N° de pedido…"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="hc" style="width:auto"> Ocultar cancelados</label><p class="w" style="margin:8px 0 0">Total, seña, saldo y en qué etapa va el pedido. El saldo es el total menos los pagos.</p></div>
-<div class="card scroll"><table><thead><tr><th>N°</th><th>Cliente</th><th>Entrega</th><th>Total</th><th>Seña</th><th>Saldo</th><th>Estado</th><th>Pago</th><th>Medio</th><th></th></tr></thead><tbody id="tb"></tbody></table></div>
+<div class="card"><input id="q" placeholder="Buscar por cliente o N° de pedido…" autocomplete="off">
+<div class="lista-acciones"><label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="hc" style="width:auto"> Ocultar cancelados</label>
+<button type="button" class="s" id="expCurso">Exportar PDF y PNG</button></div>
+<p class="w" id="expCursoNota" style="margin:8px 0 0"></p>
+<p class="w" style="margin:8px 0 0">Total, seña, saldo y en qué etapa va el pedido. El saldo es el total menos los pagos.</p></div>
+<div class="card"><div id="tb" class="pedidos"></div></div>
 </section>
 <section id="entregados" style="display:none">
-<div class="card"><input id="qE" placeholder="Buscar en el historial por cliente o N°…"><p class="w" style="margin:8px 0 0">Pedidos ya entregados. Se ve el total, el saldo y si quedó pago.</p></div>
-<div class="card scroll"><table><thead><tr><th>N°</th><th>Cliente</th><th>Entrega</th><th>Total</th><th>Seña</th><th>Saldo</th><th>Estado</th><th>Pago</th><th>Medio</th><th></th></tr></thead><tbody id="tbE"></tbody></table></div>
+<div class="card"><input id="qE" class="lista-q" data-lista="entregados" placeholder="Buscar en todo el historial por cliente o N°…" autocomplete="off">
+<p class="w lista-meta" id="metaE"></p>
+<p class="w" style="margin:8px 0 0">Mismo formato que los pedidos en curso. Se muestran 5. + Ver más carga otros 5. El buscador filtra todo el historial, no solo lo que se ve.</p></div>
+<div class="card"><div id="tbE" class="pedidos"></div>
+<button type="button" class="s ver-mas" data-lista="entregados" hidden>+ Ver más</button></div>
 </section>
 <section id="fin" style="display:none">
 <div class="card"><div class="g"><div><label>Año</label><select id="fy"></select></div><div><label>Mes</label><select id="fm"></select></div>
@@ -256,22 +296,45 @@ small{color:var(--mu)}
 <div style="align-self:end"><button class="s" id="fcsv">Descargar CSV (Excel)</button> <button class="s" id="fpdf">Imprimir / PDF</button></div></div>
 <p style="color:var(--mu);margin-bottom:0">Se arma sola con los pedidos levantados (sin cancelados). El mes es el de la fecha del pedido. La complejidad es la cantidad de puntadas por unidad (sumando todas las ubicaciones) y se edita en la tabla. Lead time = días entre el primer contacto y la entrega (los pedidos sin esas dos fechas no entran en el promedio).</p></div>
 <div class="kpis" id="fk"></div>
+<div class="card"><h2>Ticket promedio</h2><div class="kpis" id="fTicket"></div>
+<p class="w" id="fTicketNota">El ticket es el total de cada pedido. El anual usa el año elegido, con todos los meses. El mensual usa el mes elegido. Los cancelados no entran.</p>
+<button type="button" class="s" id="fTicketTipos">Ver por tipo de producto</button></div>
 <div class="card scroll"><h2>Rubros (ciclo laboral)</h2><table id="fru"></table></div>
-<div class="card scroll"><table id="ft"></table></div>
+<div class="card scroll"><h2>Tabla detallada</h2>
+<input id="qFt" class="lista-q" data-lista="ft" placeholder="Buscar en todos los pedidos del período…" autocomplete="off">
+<p class="w lista-meta" id="metaFt"></p>
+<table id="ft"><thead></thead><tbody id="ftBody"></tbody><tfoot id="ftFoot"></tfoot></table>
+<button type="button" class="s ver-mas" data-lista="ft" hidden>+ Ver más</button></div>
 <div class="card scroll"><h2>Resumen mensual</h2><table id="fr"></table></div>
 <div class="kpis" id="fExtra"></div>
 <div id="fAlertas"></div>
-<div class="card scroll"><h2>Ingresos por tipo de prenda</h2><table id="fPrenda"></table></div>
-<div class="card scroll"><h2>Ingresos por cliente</h2><table id="fCliente"></table></div>
+<div class="card scroll"><h2>Ingresos por tipo de prenda</h2>
+<input id="qPrenda" class="lista-q" data-lista="prenda" placeholder="Buscar tipo de prenda…" autocomplete="off">
+<p class="w lista-meta" id="metaPrenda"></p>
+<table id="fPrenda"></table>
+<button type="button" class="s ver-mas" data-lista="prenda" hidden>+ Ver más</button></div>
+<div class="card scroll"><h2>Ingresos por cliente</h2>
+<input id="qCliente" class="lista-q" data-lista="cliente" placeholder="Buscar cliente…" autocomplete="off">
+<p class="w lista-meta" id="metaCliente"></p>
+<table id="fCliente"></table>
+<button type="button" class="s ver-mas" data-lista="cliente" hidden>+ Ver más</button></div>
 <div class="card scroll"><h2>Estado de pago</h2><table id="fPago"></table></div>
 <div class="card scroll"><h2>Cuentas por cobrar</h2><p class="w">Pedidos entregados que todavía no están pagados.</p><table id="fCobrar"></table></div>
-<div class="card scroll"><h2>Cotizaciones</h2><p class="w" id="fConv"></p><table id="fCoti"></table></div>
+<div class="card scroll"><h2>Cotizaciones</h2><p class="w" id="fConv"></p>
+<input id="qCoti" class="lista-q" data-lista="coti" placeholder="Buscar por cliente o número…" autocomplete="off">
+<p class="w lista-meta" id="metaCoti"></p>
+<table id="fCoti"></table>
+<button type="button" class="s ver-mas" data-lista="coti" hidden>+ Ver más</button></div>
 <div class="card"><h2>Gastos</h2><p class="w">Materiales, mano de obra y envíos. Entran en el margen real, aparte de los costos fijos.</p>
 <div class="g"><div><label>Fecha</label><input type="date" id="gFecha"></div><div><label>Tipo</label><select id="gTipo"><option value="materiales">Materiales</option><option value="mano_de_obra">Mano de obra</option><option value="envio">Envío</option><option value="otro">Otro</option></select></div>
 <div><label>Concepto</label><input id="gConcepto" maxlength="160"></div><div><label>Monto ($)</label><input type="number" id="gMonto" min="0" value="0"></div>
 <div><label>N° de pedido (opcional)</label><input id="gPedido" inputmode="numeric"></div></div>
 <button type="button" id="gAdd">Agregar gasto</button>
-<div class="scroll" style="margin-top:12px"><table id="gTabla"></table></div></div>
+<div class="scroll" style="margin-top:12px">
+<input id="qGastos" class="lista-q" data-lista="gastos" placeholder="Buscar por concepto, tipo o pedido…" autocomplete="off">
+<p class="w lista-meta" id="metaGastos"></p>
+<table id="gTabla"><thead><tr><th>Fecha</th><th>Tipo</th><th>Concepto</th><th>Monto</th><th>Pedido</th><th></th></tr></thead><tbody id="gBody"></tbody></table>
+<button type="button" class="s ver-mas" data-lista="gastos" hidden>+ Ver más</button></div></div>
 </section>
 <section id="costos" style="display:none">
 <div class="card"><div class="g"><div><label>Año</label><select id="cy"></select></div><div><label>Mes</label><select id="cm"></select></div>
@@ -499,6 +562,46 @@ function renderMock(){
 $('mockIn').onchange=e=>{Promise.all([...e.target.files].map(f=>new Promise(r=>resize(f,r)))).then(a=>{mocks.push(...a);e.target.value='';renderMock()})};
 $('mockList').onclick=e=>{const k=e.target.dataset.m;if(k!==undefined){mocks.splice(k,1);renderMock()}};
 
+/* Lista con buscador sobre todos los registros y botón + Ver más.
+   Cada fila es {texto, html}. La búsqueda no se limita a lo que está a la vista. */
+const listasPagina=new Map();
+function sinAcento(valor){return String(valor??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()}
+function usarLista(clave,tamano){
+ let est=listasPagina.get(clave);
+ if(!est){est={q:'',n:tamano,tamano,repintar:null};listasPagina.set(clave,est)}
+ est.tamano=tamano;
+ return est;
+}
+function cortarLista(clave,tamano,filas,consulta){
+ const est=usarLista(clave,tamano);
+ if(consulta!==undefined)est.q=consulta;
+ const q=sinAcento(est.q.trim());
+ const filtradas=q?filas.filter(fila=>sinAcento(fila.texto).includes(q)):filas;
+ return {est,filtradas,visibles:filtradas.slice(0,est.n),hayMas:est.n<filtradas.length};
+}
+function pintarCorte(meta,boton,corte){
+ if(meta)meta.textContent=corte.filtradas.length?`Mostrando ${corte.visibles.length} de ${corte.filtradas.length}`:'';
+ if(boton)boton.hidden=!corte.hayMas;
+}
+function botonMas(clave){return document.querySelector(`.ver-mas[data-lista="${clave}"]`)}
+document.addEventListener('input',e=>{
+ const clave=e.target.dataset&&e.target.dataset.lista;
+ if(!clave||!e.target.classList.contains('lista-q'))return;
+ const est=listasPagina.get(clave);
+ if(!est||!est.repintar)return;
+ est.q=e.target.value;est.n=est.tamano;est.repintar();
+});
+document.addEventListener('click',e=>{
+ const boton=e.target.closest&&e.target.closest('.ver-mas');
+ if(!boton||!boton.dataset.lista)return;
+ const est=listasPagina.get(boton.dataset.lista);
+ if(!est||!est.repintar)return;
+ est.n+=est.tamano;est.repintar();
+});
+function resetPaginasFin(){
+ ['ft','prenda','cliente','coti','gastos'].forEach(clave=>{const est=listasPagina.get(clave);if(est)est.n=est.tamano});
+}
+
 /* ---------- Lista ---------- */
 function mediosDe(p){
  const partes=[];
@@ -507,33 +610,49 @@ function mediosDe(p){
  if(p.canal==='Marketplace'&&p.publicacion)partes.push(esc(p.publicacion));
  return partes.join('<br>')||'—';
 }
+function botonesPedido(p){
+ const eliminar=esDueno()||p.estado!=='Entregado'?`<button type="button" class="s" data-x>Eliminar</button>`:'';
+ if(p.estado==='Cancelado')return `<div class="acc"><div class="acc-g"><span class="acc-l">Pedido</span><button type="button" class="s" data-re>Reactivar</button>${eliminar}</div></div>`;
+ const cancelar=p.estado==='Entregado'?'':`<button type="button" class="s" data-cn>Cancelar</button>`;
+ const negocio=esDueno()?`<button type="button" class="s" data-rn>Recibo del negocio</button>`:'';
+ return `<div class="acc"><div class="acc-g"><span class="acc-l">Pedido</span><button type="button" class="s" data-ed>Editar</button>${cancelar}${eliminar}</div>
+ <div class="acc-g"><span class="acc-l">Fichas</span><button type="button" class="s" data-ft>Ficha de taller</button><button type="button" class="s" data-rc>Ficha del cliente</button>${negocio}</div>
+ <div class="acc-g"><span class="acc-l">Contacto</span><button type="button" class="s" data-wa>WhatsApp</button></div></div>`;
+}
 function filaPedido(p){
  const pago=PAGOS.map(([v,n])=>`<option value="${v}"${p.pago===v?' selected':''}>${n}</option>`).join('');
- const cot=p.cotizacion?`<br><small>Cot. N° ${esc(p.cotizacion)}</small>`:'';
- const negocio=esDueno()?' <button class="s" data-rn>Recibo negocio</button>':'';
- const borrar=esDueno()||p.estado!=='Entregado'?` <button class="s" data-x title="Eliminar pedido">${TRASH}</button>`:'';
- return p.estado==='Cancelado'?`<tr data-id="${p.id}" style="opacity:.65">
- <td>${p.id}</td><td>${esc(p.cliente)}<br><small>${esc(p.tel)}</small>${cot}</td><td>${esc(p.entrega)||'—'}</td>
- <td><s>${$$(p.total)}</s></td><td>${$$(p.sena||0)}</td><td>—</td>
- <td><b style="color:var(--wr)">Cancelado</b><br><small>${esc(p.fcanc||'')} ${esc(p.motivo||'')}</small></td><td>—</td><td>${mediosDe(p)}</td>
- <td><button class="s" data-re>Reactivar</button>${borrar}</td></tr>`:`<tr data-id="${p.id}">
- <td>${p.id}</td><td>${esc(p.cliente)}<br><small>${esc(p.tel)}</small>${cot}</td><td>${esc(p.entrega)||'—'}</td>
- <td>${$$(p.total)}</td><td>${$$(p.sena||0)}</td><td>${$$(saldo(p))}</td>
- <td><select data-e data-st="${esc(p.estado)}">${opts(ESTADOS,p.estado)}</select></td>
- <td><select data-pago>${pago}</select></td><td>${mediosDe(p)}</td>
- <td><button class="s" data-ed>Editar</button> <button class="s" data-ft>Ficha taller</button> <button class="s" data-rc>Recibo cliente</button>${negocio} <button class="s" data-wa>WhatsApp</button> ${p.estado==='Entregado'?'':'<button class="s" data-cn>Cancelar pedido</button> '}${borrar}</td></tr>`;
+ const cot=p.cotizacion?`<small>Cot. N° ${esc(p.cotizacion)}</small>`:'';
+ const cancelado=p.estado==='Cancelado';
+ const estado=cancelado?`<b class="mal">Cancelado</b><small>${esc(p.fcanc||'')} ${esc(p.motivo||'')}</small>`:`<select data-e data-st="${esc(p.estado)}">${opts(ESTADOS,p.estado)}</select>`;
+ return `<article class="pedido${cancelado?' cancelado':''}" data-id="${esc(p.id)}">
+ <div class="pedido-top"><strong>N° ${esc(p.id)}</strong><span>${esc(p.cliente)}</span>${p.tel?`<small>${esc(p.tel)}</small>`:''}${cot}<span>Entrega ${esc(fd(p.entrega))}</span></div>
+ <div class="pedido-datos">
+ <div><small>Total</small><b>${cancelado?`<s>${$$(p.total)}</s>`:$$(p.total)}</b></div>
+ <div><small>Seña</small><b>${$$(p.sena||0)}</b></div>
+ <div><small>Saldo</small><b>${cancelado?'—':$$(saldo(p))}</b></div>
+ <div><small>Estado</small>${estado}</div>
+ <div><small>Pago</small>${cancelado?'—':`<select data-pago>${pago}</select>`}</div>
+ <div><small>Medio</small><span>${mediosDe(p)}</span></div>
+ </div>${botonesPedido(p)}</article>`;
 }
 function renderLista(){
  const q=$('q').value.toLowerCase(),hc=$('hc').checked;
  const lista=pedidos.filter(p=>p.estado!=='Entregado'&&!(hc&&p.estado==='Cancelado')&&(!q||p.cliente.toLowerCase().includes(q)||String(p.id)===q)).sort((a,b)=>b.id-a.id);
- $('tb').innerHTML=lista.map(filaPedido).join('')||'<tr><td colspan="10">Sin pedidos en curso.</td></tr>';
+ $('tb').innerHTML=lista.map(filaPedido).join('')||'<p class="vacio">Sin pedidos en curso.</p>';
+ renderAvisosEntrada();
 }
 function renderEntregados(){
- const q=$('qE').value.toLowerCase();
- const lista=pedidos.filter(p=>p.estado==='Entregado'&&(!q||p.cliente.toLowerCase().includes(q)||String(p.id)===q)).sort((a,b)=>b.id-a.id);
- $('tbE').innerHTML=lista.map(filaPedido).join('')||'<tr><td colspan="10">Todavía no hay pedidos entregados.</td></tr>';
+ const est=usarLista('entregados',5);
+ est.repintar=renderEntregados;
+ est.q=$('qE').value;
+ const q=sinAcento(est.q.trim());
+ const lista=pedidos.filter(p=>p.estado==='Entregado'&&(!q||sinAcento(p.cliente).includes(q)||sinAcento(p.tel).includes(q)||String(p.id)===est.q.trim()||sinAcento(String(p.id)).includes(q))).sort((a,b)=>b.id-a.id);
+ const corte={filtradas:lista,visibles:lista.slice(0,est.n),hayMas:est.n<lista.length};
+ $('tbE').innerHTML=corte.visibles.map(filaPedido).join('')||'<p class="vacio">Todavía no hay pedidos entregados.</p>';
+ pintarCorte($('metaE'),botonMas('entregados'),corte);
+ renderAvisosEntrada();
 }
-$('q').oninput=renderLista;$('hc').onchange=renderLista;$('qE').oninput=renderEntregados;
+$('q').oninput=renderLista;$('hc').onchange=renderLista;
 function pedirCobro(falta){return new Promise(res=>{
  const d=document.createElement('div');
  d.style.cssText='position:fixed;inset:0;background:#050c1acc;backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:16px;z-index:99';
@@ -541,7 +660,7 @@ function pedirCobro(falta){return new Promise(res=>{
  d.onclick=e=>{if(e.target.dataset.r==='0'){d.remove();res(null);return}if(e.target.dataset.r!=='1')return;const medio=d.querySelector('#dlgMedio').value;if(!medio){d.querySelector('#dlgMal').textContent='Elegí el medio de pago.';return}const monto=Math.max(0,Math.round(+d.querySelector('#dlgMonto').value||0));d.remove();res({monto,medio})};
  document.body.appendChild(d);d.querySelector('#dlgMedio').focus()})}
 async function cambioPedido(e){
- const id=e.target.closest('tr')?.dataset.id;const p=pedidos.find(x=>String(x.id)===String(id));if(!p)return;
+ const id=e.target.closest('[data-id]')?.dataset.id;const p=pedidos.find(x=>String(x.id)===String(id));if(!p)return;
  relojNube++;
  if(e.target.dataset.e!==undefined){
   const nuevo=e.target.value;
@@ -561,8 +680,8 @@ async function cambioPedido(e){
  save('pedidos_bordados');renderLista();renderEntregados();
 }
 async function clickPedido(e){
- const tr=e.target.closest('tr');if(!tr||!tr.dataset.id)return;
- const p=pedidos.find(x=>x.id==tr.dataset.id),g=e.target.dataset;if(!p)return;
+ const tr=e.target.closest('[data-id]');if(!tr||!tr.dataset.id||e.target.closest('.ver-mas'))return;
+ const p=pedidos.find(x=>String(x.id)===String(tr.dataset.id)),g=e.target.dataset;if(!p)return;
  if(g.ed!==undefined){
   editId=p.id;cotizacionVinculo=p.cotizacion||null;items=JSON.parse(JSON.stringify(p.items)).map(norm);mocks=[...(p.mockups||[])];renderMock();subT('ped');
   $('cli').value=p.cliente;$('tel').value=p.tel;$('canal').value=p.canal||'Presencial';$('mktPub').value=p.publicacion||'';mostrarMarketplace();$('est').value=p.est;$('rub').value=p.rubro||'';rubVis();
@@ -767,10 +886,40 @@ const avg=a=>a.length?a.reduce((s,v)=>s+v,0)/a.length:null;
 const nf=v=>v===null?'—':(Math.round(v*10)/10).toLocaleString('es-AR');
 function filaFin(p){
  const u=p.items.reduce((s,it)=>s+(+it.cant||0),0),pu=+p.puntadas||0;
- return{p,anio:+p.fecha.slice(0,4),mes:+p.fecha.slice(5,7)-1,prod:uniq(p.items.map(i=>i.prenda)).join(', '),
+ return{p,anio:+p.fecha.slice(0,4),mes:+p.fecha.slice(5,7)-1,prod:uniq(p.items.map(i=>nombrePrenda(i))).join(', '),
   cat:uniq(p.items.flatMap(i=>i.bs.map(b=>b.cat))).join(', '),u,pu,tp:pu*u,matriz:p.matriz||0,ticket:p.total||0,costo:p.costo||0,
   margen:(p.total||0)-(p.costo||0),lt:p.contacto&&p.entrega?Math.round((new Date(p.entrega)-new Date(p.contacto))/864e5):null}}
-let finView=[];
+let finView=[],ticketTiposCache=[],ticketPeriodoTxt='';
+function promedioTicket(lista){return lista.length?lista.reduce((s,r)=>s+(r.ticket||0),0)/lista.length:null}
+function tiposProducto(rows){
+ const map=new Map();
+ rows.forEach(r=>{const vistos=new Set();(r.p.items||[]).forEach(it=>{
+  const n=(nombrePrenda(it)||'').trim()||'Sin tipo';
+  let o=map.get(n);if(!o){o={n,pedidos:0,u:0,facturado:0};map.set(n,o)}
+  o.u+=+it.cant||0;o.facturado+=sub(it);if(!vistos.has(n)){o.pedidos+=1;vistos.add(n)}
+ })});
+ return [...map.values()].sort((a,b)=>b.facturado-a.facturado||a.n.localeCompare(b.n,'es'));
+}
+function kpiTicket(titulo,valor,cantidad,detalle){
+ const sub=cantidad?`sobre ${cantidad} ${cantidad===1?'pedido':'pedidos'}`:(detalle||'');
+ return `<div class="kpi"><small>${esc(titulo)}</small><b>${valor==null?'—':$$(valor)}</b>${sub?`<span style="display:block;margin:0">${esc(sub)}</span>`:''}</div>`;
+}
+function htmlFilaDetallada(r){
+ const celdas=[esc(r.prod),MESES[r.mes],esc(r.p.cliente),esc(r.cat),r.u,
+  `<input type="number" min="0" data-pid="${r.p.id}" value="${r.p.puntadas||''}" style="width:90px">`,
+  r.tp.toLocaleString('es-AR'),$$(r.matriz),$$(r.ticket),$$(r.costo),$$(r.margen),
+  esc(r.p.est)||'—',esc(r.p.rubro)||'—',esc(r.p.canal),fd(r.p.contacto),fd(r.p.fsena),fd(r.p.entrega),
+  r.lt===null?'—':r.lt,(PAGOS.find(x=>x[0]===r.p.pago)||['',r.p.pago||'—'])[1],$$(abonadoDe(r.p)),$$(saldo(r.p))];
+ return '<tr>'+celdas.map(x=>`<td>${x}</td>`).join('')+'</tr>';
+}
+function pintarPaginada(clave,tamano,input,meta,tablaId,cabezas,filas,vacioBusqueda){
+ usarLista(clave,tamano).repintar=renderFin;
+ const corte=cortarLista(clave,tamano,filas,input?input.value:'');
+ const vacio=filas.length?vacioBusqueda:'Sin datos en este período.';
+ $(tablaId).innerHTML=corte.visibles.length?'<tr>'+cabezas.map(h=>`<th>${h}</th>`).join('')+'</tr>'+corte.visibles.map(f=>f.html).join(''):`<tr><td colspan="${cabezas.length}">${vacio}</td></tr>`;
+ pintarCorte(meta,botonMas(clave),corte);
+ return corte;
+}
 $('fm').innerHTML='<option value="">Todos los meses</option>'+MESES.map((m,i)=>`<option value="${i}">${m}</option>`).join('');
 function pasaFin(p){
  const d=p.fecha||'';
@@ -789,11 +938,20 @@ function renderFin(){
  renderRubros(rows);
  $('fk').innerHTML=[['Lead time promedio',nf(avg(L)),'días'],['Más corto',L.length?Math.min(...L):'—','días'],['Más largo',L.length?Math.max(...L):'—','días'],['Pedidos con lead time',L.length+' de '+rows.length,'']]
   .map(k=>`<div class="kpi"><small>${k[0]}</small><b>${k[1]}</b>${k[2]?`<span>${k[2]}</span>`:''}</div>`).join('');
- const td=a=>a.map(x=>`<td>${x}</td>`).join('');
- $('ft').innerHTML='<tr>'+FH.map(h=>`<th>${h}</th>`).join('')+'</tr>'+(rows.map(r=>'<tr>'+td([esc(r.prod),MESES[r.mes],esc(r.p.cliente),esc(r.cat),r.u,
-  `<input type="number" min="0" data-pid="${r.p.id}" value="${r.p.puntadas||''}" style="width:90px">`,r.tp.toLocaleString('es-AR'),$$(r.matriz),$$(r.ticket),$$(r.costo),$$(r.margen),
-  esc(r.p.est)||'—',esc(r.p.rubro)||'—',esc(r.p.canal),fd(r.p.contacto),fd(r.p.fsena),fd(r.p.entrega),r.lt===null?'—':r.lt,(PAGOS.find(x=>x[0]===r.p.pago)||['',r.p.pago||'—'])[1],$$(abonadoDe(r.p)),$$(saldo(r.p))])+'</tr>').join('')||`<tr><td colspan="${FH.length}">Sin pedidos en este período.</td></tr>`)
-  +(rows.length?'<tr style="font-weight:600">'+td(['TOTAL','','','',sum(rows,'u'),'',sum(rows,'tp').toLocaleString('es-AR'),$$(sum(rows,'matriz')),$$(sum(rows,'ticket')),$$(sum(rows,'costo')),$$(sum(rows,'margen')),'','','','','','',L.length?nf(avg(L))+' prom.':'','','',''])+'</tr>':'');
+ const promAnio=promedioTicket(ry),mensual=cm!=='',promMes=mensual?promedioTicket(rows):null;
+ $('fTicket').innerHTML=kpiTicket('Ticket promedio anual',promAnio,ry.length,ry.length?'':`Sin pedidos en ${cy}`)
+  +kpiTicket('Ticket promedio mensual',mensual?promMes:null,mensual?rows.length:0,mensual?(rows.length?'':`Sin pedidos en ${MESES[+cm]}`):'Elegí un mes arriba');
+ ticketPeriodoTxt=mensual?`${MESES[+cm]} ${cy}`:`Año ${cy} (todos los meses)`;
+ ticketTiposCache=tiposProducto(rows);
+ if(document.getElementById('dlgTipos')&&listasPagina.get('tipos')?.repintar)listasPagina.get('tipos').repintar();
+ usarLista('ft',5).repintar=renderFin;
+ const filasDet=rows.map(r=>({texto:[r.prod,MESES[r.mes],r.p.cliente,r.p.id,r.cat,r.u,r.p.puntadas,r.tp,r.matriz,r.ticket,r.costo,r.margen,r.p.est,r.p.rubro,r.p.canal,r.p.contacto,r.p.fsena,r.p.entrega,r.lt,r.p.pago].join(' '),html:htmlFilaDetallada(r),r}));
+ const corteFt=cortarLista('ft',5,filasDet,$('qFt').value);
+ $('ft').querySelector('thead').innerHTML='<tr>'+FH.map(h=>`<th>${h}</th>`).join('')+'</tr>';
+ $('ftBody').innerHTML=corteFt.visibles.length?corteFt.visibles.map(f=>f.html).join(''):`<tr><td colspan="${FH.length}">${rows.length?'Ningún pedido coincide con la búsqueda.':'Sin pedidos en este período.'}</td></tr>`;
+ const base=corteFt.filtradas.map(f=>f.r),Lt=ltsDe(base),td=a=>a.map(x=>`<td>${x}</td>`).join('');
+ $('ftFoot').innerHTML=base.length?'<tr style="font-weight:600">'+td(['TOTAL','','','',sum(base,'u'),'',sum(base,'tp').toLocaleString('es-AR'),$$(sum(base,'matriz')),$$(sum(base,'ticket')),$$(sum(base,'costo')),$$(sum(base,'margen')),'','','','','','',Lt.length?nf(avg(Lt))+' prom.':'','','',''])+'</tr>':'';
+ pintarCorte($('metaFt'),botonMas('ft'),corteFt);
  const fila=(n,x)=>td([n,x.length,sum(x,'u'),sum(x,'tp').toLocaleString('es-AR'),$$(sum(x,'ticket')),$$(sum(x,'costo')),$$(sum(x,'margen')),nf(avg(ltsDe(x)))]);
  $('fr').innerHTML='<tr>'+['MES','PEDIDOS','UNIDADES','TOTAL PUNTADAS','TICKET','COSTO','MARGEN','LEAD TIME PROM. (días)'].map(h=>`<th>${h}</th>`).join('')+'</tr>'
   +MESES.map((m,i)=>'<tr>'+fila(m,ry.filter(r=>r.mes===i))+'</tr>').join('')+'<tr style="font-weight:600">'+fila('TOTAL '+cy,ry)+'</tr>';
@@ -812,8 +970,8 @@ function renderFinExtra(rows){
  rows.forEach(r=>{(r.p.items||[]).forEach(it=>{const n=nombrePrenda(it)||'Sin prenda';if(!porPrenda.has(n))porPrenda.set(n,{n,u:0,ticket:0});const o=porPrenda.get(n);o.u+=+it.cant||0;o.ticket+=sub(it)});
   const c=r.p.cliente||'Sin cliente';if(!porCliente.has(c))porCliente.set(c,{n:c,pedidos:0,ticket:0,saldo:0});const o=porCliente.get(c);o.pedidos++;o.ticket+=r.ticket;o.saldo+=saldo(r.p)});
  const tabla=(el,cabezas,filas)=>$(el).innerHTML=filas.length?'<tr>'+cabezas.map(h=>`<th>${h}</th>`).join('')+'</tr>'+filas.join(''):'<tr><td>Sin datos en este período.</td></tr>';
- tabla('fPrenda',['PRENDA','UNIDADES','FACTURADO'],[...porPrenda.values()].sort((a,b)=>b.ticket-a.ticket).map(o=>'<tr>'+[esc(o.n),o.u,$$(o.ticket)].map(v=>`<td>${v}</td>`).join('')+'</tr>'));
- tabla('fCliente',['CLIENTE','PEDIDOS','FACTURADO','SALDO'],[...porCliente.values()].sort((a,b)=>b.ticket-a.ticket).map(o=>'<tr>'+[esc(o.n),o.pedidos,$$(o.ticket),$$(o.saldo)].map(v=>`<td>${v}</td>`).join('')+'</tr>'));
+ pintarPaginada('prenda',10,$('qPrenda'),$('metaPrenda'),'fPrenda',['PRENDA','UNIDADES','FACTURADO'],[...porPrenda.values()].sort((a,b)=>b.ticket-a.ticket).map(o=>({texto:[o.n,o.u,o.ticket].join(' '),html:'<tr>'+[esc(o.n),o.u,$$(o.ticket)].map(v=>`<td>${v}</td>`).join('')+'</tr>'})),'Ninguna prenda coincide con la búsqueda.');
+ pintarPaginada('cliente',10,$('qCliente'),$('metaCliente'),'fCliente',['CLIENTE','PEDIDOS','FACTURADO','SALDO'],[...porCliente.values()].sort((a,b)=>b.ticket-a.ticket).map(o=>({texto:[o.n,o.pedidos,o.ticket,o.saldo].join(' '),html:'<tr>'+[esc(o.n),o.pedidos,$$(o.ticket),$$(o.saldo)].map(v=>`<td>${v}</td>`).join('')+'</tr>'})),'Ningún cliente coincide con la búsqueda.');
  const pagos=PAGOS.map(([v,n])=>{const lista=rows.filter(r=>r.p.pago===v);return {n,c:lista.length,t:lista.reduce((s,r)=>s+r.ticket,0)}});
  tabla('fPago',['ESTADO','PEDIDOS','FACTURADO'],pagos.map(o=>'<tr>'+[o.n,o.c,$$(o.t)].map(v=>`<td>${v}</td>`).join('')+'</tr>'));
  const cobrar=pedidos.filter(p=>p.estado==='Entregado'&&saldo(p)>0&&pasaFin(p));
@@ -823,10 +981,14 @@ function renderFinExtra(rows){
  const convertidas=cotis.filter(c=>c.estado==='convertida').length;
  $('fConv').textContent=cotis.length?`Conversión: ${convertidas} de ${cotis.length} cotizaciones se hicieron pedido (${Math.round(convertidas*100/cotis.length)}%).`:'Todavía no hay cotizaciones en este período.';
  const hoy=PHoy();
- tabla('fCoti',['N°','CLIENTE','FECHA','TOTAL','COSTO EST.','MARGEN','ESTADO'],cotis.map(c=>{const costo=c.costoEstimado==null?null:+c.costoEstimado;const margen=costo==null?null:(+c.total||0)-costo;const vencida=c.estado==='emitida'&&c.fecha&&sumaDias(c.fecha,5)<hoy;return '<tr>'+[c.numero,esc(c.cliente)||'—',fd(c.fecha),$$(c.total),costo==null?'—':$$(costo),margen==null?'—':$$(margen),c.estado==='convertida'?'Convertida':vencida?'Vencida':'Vigente'].map(v=>`<td>${v}</td>`).join('')+'</tr>'}));
+ pintarPaginada('coti',10,$('qCoti'),$('metaCoti'),'fCoti',['N°','CLIENTE','FECHA','TOTAL','COSTO EST.','MARGEN','ESTADO'],cotis.map(c=>{const costo=c.costoEstimado==null?null:+c.costoEstimado;const margen=costo==null?null:(+c.total||0)-costo;const vencida=c.estado==='emitida'&&c.fecha&&sumaDias(c.fecha,5)<hoy;const estado=c.estado==='convertida'?'Convertida':vencida?'Vencida':'Vigente';return {texto:[c.numero,c.cliente,c.fecha,c.total,estado].join(' '),html:'<tr>'+[c.numero,esc(c.cliente)||'—',fd(c.fecha),$$(c.total),costo==null?'—':$$(costo),margen==null?'—':$$(margen),estado].map(v=>`<td>${v}</td>`).join('')+'</tr>'}}),'Ninguna cotización coincide con la búsqueda.');
  const gastosPeriodo=gastos.filter(g=>enFecha({fecha:g.fecha,cliente:''}));
  const tipos={materiales:'Materiales',mano_de_obra:'Mano de obra',envio:'Envío',otro:'Otro'};
- $('gTabla').innerHTML=gastosPeriodo.length?'<tr><th>Fecha</th><th>Tipo</th><th>Concepto</th><th>Monto</th><th>Pedido</th><th></th></tr>'+gastosPeriodo.map(g=>`<tr><td>${fd(g.fecha)}</td><td>${tipos[g.tipo]||g.tipo}</td><td>${esc(g.concepto)}</td><td>${$$(g.monto)}</td><td>${g.pedido||'—'}</td><td><button class="s" data-gasto="${g.id}">Quitar</button></td></tr>`).join(''):'<tr><td>Sin gastos en este período.</td></tr>';
+ usarLista('gastos',5).repintar=renderFin;
+ const filasGasto=gastosPeriodo.map(g=>({texto:[g.fecha,tipos[g.tipo]||g.tipo,g.concepto,g.monto,g.pedido].join(' '),html:`<tr><td>${fd(g.fecha)}</td><td>${esc(tipos[g.tipo]||g.tipo)}</td><td>${esc(g.concepto)}</td><td>${$$(g.monto)}</td><td>${esc(g.pedido)||'—'}</td><td><button type="button" class="s" data-gasto="${esc(g.id)}">Quitar</button></td></tr>`}));
+ const corteGastos=cortarLista('gastos',5,filasGasto,$('qGastos').value);
+ $('gBody').innerHTML=corteGastos.visibles.length?corteGastos.visibles.map(f=>f.html).join(''):`<tr><td colspan="6">${gastosPeriodo.length?'Ningún gasto coincide con la búsqueda.':'Sin gastos en este período.'}</td></tr>`;
+ pintarCorte($('metaGastos'),botonMas('gastos'),corteGastos);
  const sumaGastos=gastosPeriodo.reduce((s,g)=>s+(+g.monto||0),0);
  const facturado=rows.reduce((s,r)=>s+r.ticket,0),costoPrendas=rows.reduce((s,r)=>s+r.costo,0);
  const clave=$('fy').value+'-'+($('fm').value===''?'':String(+$('fm').value+1).padStart(2,'0'));
@@ -836,9 +998,42 @@ function renderFinExtra(rows){
  const alertas=[...cobrar.map(p=>`Pedido N° ${p.id} de ${p.cliente} entregado con saldo ${$$(saldo(p))}.`),...cotis.filter(c=>c.estado==='emitida'&&c.fecha&&sumaDias(c.fecha,5)<hoy).map(c=>`Cotización N° ${c.numero} de ${c.cliente||'sin cliente'} venció.`)];
  $('fAlertas').innerHTML=alertas.length?alertas.map(a=>`<div class="alert">${esc(a)}</div>`).join(''):'<p class="pok">Sin cuentas por cobrar ni cotizaciones vencidas en este período.</p>';
 }
-$('fy').onchange=$('fm').onchange=renderFin;
-['fdesde','fhasta','fcli','fsrv'].forEach(id=>$(id).addEventListener('input',renderFin));
-$('fpdf').onclick=()=>{$('fin').classList.add('imprimir');print();$('fin').classList.remove('imprimir')};
+$('fy').onchange=$('fm').onchange=()=>{resetPaginasFin();renderFin()};
+['fdesde','fhasta','fcli','fsrv'].forEach(id=>$(id).addEventListener('input',()=>{resetPaginasFin();renderFin()}));
+$('fpdf').onclick=()=>{
+ const prev=[...listasPagina.entries()].map(([k,e])=>[k,e.n]);
+ ['ft','prenda','cliente','coti','gastos'].forEach(clave=>{const est=listasPagina.get(clave);if(est)est.n=1e9});
+ renderFin();$('fin').classList.add('imprimir');print();$('fin').classList.remove('imprimir');
+ for(const [k,n] of prev){const est=listasPagina.get(k);if(est)est.n=n}
+ renderFin();
+};
+function abrirTicketTipos(){
+ document.getElementById('dlgTipos')?.remove();
+ const est=usarLista('tipos',10);est.q='';est.n=10;
+ const d=document.createElement('div');d.id='dlgTipos';
+ d.style.cssText='position:fixed;inset:0;background:#050c1acc;backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:16px;z-index:99';
+ d.innerHTML=`<div class="card dlg" style="max-width:760px;width:100%;margin:0;max-height:94vh;overflow:auto"><h2>Ticket promedio por tipo de producto</h2>
+ <p class="w" id="tiposPeriodo"></p><p class="w">Cada tipo suma lo facturado en esa prenda. La matriz no se reparte. El promedio es ese total dividido la cantidad de pedidos que incluyen la prenda. Se muestran 10. + Ver más carga otras 10 y el buscador mira todos los tipos.</p>
+ <input class="lista-q" data-lista="tipos" placeholder="Buscar tipo de producto…" autocomplete="off"><p class="w lista-meta"></p>
+ <div class="scroll"><table><thead><tr><th>TIPO DE PRODUCTO</th><th>PEDIDOS</th><th>UNIDADES</th><th>FACTURADO</th><th>TICKET PROMEDIO</th></tr></thead><tbody></tbody></table></div>
+ <div style="display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;margin-top:12px"><button type="button" class="s ver-mas" data-lista="tipos" hidden>+ Ver más</button><button type="button" class="s" data-a="cerrar">Cerrar</button></div></div>`;
+ const pintar=()=>{
+  const input=d.querySelector('.lista-q');
+  if(input&&document.activeElement!==input)input.value=est.q;
+  if(input)est.q=input.value;
+  const filas=ticketTiposCache.map(o=>({texto:[o.n,o.pedidos,o.u,o.facturado].join(' '),o}));
+  const corte=cortarLista('tipos',10,filas,est.q);
+  d.querySelector('#tiposPeriodo').textContent='Período: '+ticketPeriodoTxt+'.';
+  d.querySelector('tbody').innerHTML=corte.visibles.length?corte.visibles.map(({o})=>'<tr>'+[esc(o.n),o.pedidos,o.u,$$(o.facturado),$$(o.pedidos?o.facturado/o.pedidos:0)].map(v=>`<td>${v}</td>`).join('')+'</tr>').join(''):`<tr><td colspan="5">${ticketTiposCache.length?'Ningún tipo coincide con la búsqueda.':'No hay prendas en este período.'}</td></tr>`;
+  pintarCorte(d.querySelector('.lista-meta'),d.querySelector('.ver-mas'),corte);
+ };
+ est.repintar=pintar;
+ const tecla=e=>{if(e.key==='Escape')cerrar()};
+ const cerrar=()=>{if(listasPagina.get('tipos')?.repintar===pintar)listasPagina.get('tipos').repintar=null;document.removeEventListener('keydown',tecla);d.remove()};
+ d.addEventListener('click',e=>{if(e.target===d||e.target.dataset.a==='cerrar')cerrar()});
+ document.addEventListener('keydown',tecla);document.body.appendChild(d);pintar();d.querySelector('.lista-q').focus();
+}
+$('fTicketTipos').onclick=abrirTicketTipos;
 $('gFecha').value=new Date().toLocaleDateString('en-CA');
 $('gAdd').onclick=async()=>{
  const concepto=$('gConcepto').value.trim();
@@ -981,6 +1176,169 @@ function renderPanel(){
 $('py').onchange=$('pm').onchange=renderPanel;
 setInterval(()=>{if($('panel').style.display!=='none')renderPanel()},3000);
 
+/* ---------- Alertas al entrar y exportación de pedidos en curso ---------- */
+let avisosOcultos=false;
+function renderAvisosEntrada(){
+ const caja=$('avisosEntrada');if(!caja)return;
+ if(avisosOcultos||!$('login').hidden||!document.body.dataset.rol){if(avisosOcultos)caja.hidden=true;return}
+ const hoy=PHoy(),limite=sumaDias(hoy,2);
+ const proximos=pedidos.filter(p=>p&&p.estado!=='Cancelado'&&p.estado!=='Entregado'&&p.entrega&&p.entrega>=hoy&&p.entrega<=limite)
+  .sort((a,b)=>a.entrega<b.entrega?-1:a.entrega>b.entrega?1:(a.id||0)-(b.id||0));
+ const medidos=pedidos.filter(p=>p&&p.estado!=='Cancelado'&&p.contacto&&p.entrega).map(p=>({p,dias:Pdias(p.entrega,p.contacto)})).filter(x=>Number.isFinite(x.dias));
+ let leadHtml;
+ if(!medidos.length)leadHtml='<p>Ningún pedido tiene fecha de primer contacto y fecha de entrega, así que no hay lead time para comparar.</p>';
+ else{
+  const max=Math.max(...medidos.map(x=>x.dias));
+  const cuales=medidos.filter(x=>x.dias===max).sort((a,b)=>(a.p.id||0)-(b.p.id||0));
+  const lista=cuales.map(x=>`N° ${esc(x.p.id)} de ${esc(x.p.cliente||'sin cliente')} (contacto ${esc(fd(x.p.contacto))} → entrega ${esc(fd(x.p.entrega))})`).join('; ');
+  leadHtml=`<p>El lead time más largo es de <b>${max} ${max===1?'día':'días'}</b>. ${cuales.length===1?'Es el pedido':'Lo comparten'} ${lista}.</p>`;
+ }
+ const entHtml=proximos.length?'<ul>'+proximos.map(p=>`<li>Pedido N° ${esc(p.id)} de ${esc(p.cliente||'sin cliente')}: entrega ${esc(fd(p.entrega))} (${esc(p.estado||'sin estado')}).</li>`).join('')+'</ul>':'<p>No hay pedidos abiertos con entrega hoy ni en los dos días que siguen.</p>';
+ $('avisosEntradaLista').innerHTML=`<div class="aviso-bloque"><h3>Entregas próximas</h3><p class="w">Hoy y los dos días que siguen. No incluye cancelados ni los que ya se entregaron.</p>${entHtml}</div><div class="aviso-bloque"><h3>Lead time más largo</h3><p class="w">Se calcula con los pedidos que no están cancelados y tienen primer contacto y entrega. No es un número fijo.</p>${leadHtml}</div>`;
+ caja.hidden=false;
+}
+$('avisosOcultar').onclick=()=>{avisosOcultos=true;$('avisosEntrada').hidden=true};
+function resumenPrendas(p){return (p.items||[]).map(it=>`${+it.cant||0} ${nombrePrenda(it)||'Prenda'}`).join(', ')||'—'}
+function ordenEntrega(a,b){
+ const fa=a.entrega||'',fb=b.entrega||'';
+ if(fa&&fb&&fa!==fb)return fa<fb?-1:1;
+ if(fa&&!fb)return -1;if(!fa&&fb)return 1;
+ return (Number(a.id)||0)-(Number(b.id)||0);
+}
+function planillaEnCurso(){
+ const dueno=esDueno();
+ const lista=pedidos.filter(p=>p.estado!=='Entregado').sort(ordenEntrega);
+ const columnas=dueno?['N°','Cliente','Entrega','Estado','Prendas','Total','Seña','Saldo','Pago','Costo','Margen']:['N°','Cliente','Entrega','Estado','Prendas','Total','Seña','Saldo','Pago'];
+ const pagoDe=p=>(PAGOS.find(x=>x[0]===p.pago)||['',p.pago||'—'])[1];
+ const filas=lista.map(p=>{
+  const base=[String(p.id??''),[p.cliente,p.tel].filter(Boolean).join(' · ')||'—',p.entrega?fd(p.entrega):'Sin fecha',p.estado||'—',resumenPrendas(p)];
+  const comercial=[$$(p.total),$$(p.sena||0),$$(saldo(p)),pagoDe(p)];
+  return dueno?base.concat(comercial,[$$(p.costo||0),$$((p.total||0)-(+p.costo||0))]):base.concat(comercial);
+ });
+ return {columnas,filas,dueno,cantidad:lista.length};
+}
+const LISTA_W=1500,LISTA_H=2000,LISTA_M=40;
+function pesosColumna(dueno){return dueno?[0.55,1.55,0.95,0.9,2.05,0.85,0.8,0.8,0.85,0.85,0.9]:[0.6,1.75,1.1,1.05,2.4,1,0.95,0.95,1.05]}
+function cupoTexto(ctx,texto,max){
+ if(ctx.measureText(texto).width<=max)return texto;
+ let corte=texto;while(corte.length>1&&ctx.measureText(corte+'…').width>max)corte=corte.slice(0,-1);
+ return (corte||String(texto).slice(0,1))+'…';
+}
+function partirTexto(ctx,texto,max){
+ const palabras=(String(texto??'').trim()||'—').split(/\s+/),lineas=[];let linea='';
+ for(const palabra of palabras){
+  const token=ctx.measureText(palabra).width>max?cupoTexto(ctx,palabra,max):palabra;
+  const prueba=linea?linea+' '+token:token;
+  if(linea&&ctx.measureText(prueba).width>max){lineas.push(linea);linea=token}else linea=prueba;
+ }
+ if(linea)lineas.push(linea);
+ if(lineas.length>4){lineas.length=4;lineas[3]=cupoTexto(ctx,lineas[3],max)}
+ return lineas.length?lineas:['—'];
+}
+function dibujarPaginaLista({W,H,M,cols,filas,medidas,indices,n,total,dueno,logo,cantidad}){
+ const cv=document.createElement('canvas');cv.width=W;cv.height=H;const ctx=cv.getContext('2d');
+ ctx.fillStyle='#fff';ctx.fillRect(0,0,W,H);ctx.textBaseline='top';
+ ctx.fillStyle=CC.bl;ctx.fillRect(0,0,W,168);ctx.fillStyle=CC.or;ctx.fillRect(0,168,W,8);
+ if(logo){ctx.save();ctx.beginPath();ctx.arc(M+42,84,36,0,7);ctx.clip();ctx.drawImage(logo,M+6,48,72,72);ctx.restore()}
+ const xTit=M+(logo?108:0);
+ ctx.fillStyle='#fff';ctx.font=`900 40px ${CFONT}`;ctx.fillText('Pedidos en curso',xTit,48);
+ ctx.font=`500 22px ${CFONT}`;ctx.fillStyle='#d6e6f8';
+ ctx.fillText('Ordenados por fecha de entrega, la más cercana primero',xTit,98);
+ ctx.fillText((dueno?'Incluye totales, costo y margen. ':'Sin costos ni márgenes. ')+cantidad+(cantidad===1?' pedido':' pedidos')+' · página '+(n+1)+' de '+total,xTit,128);
+ ctx.font=`700 18px ${CFONT}`;ctx.fillStyle=CC.tn;ctx.fillRect(M,196,W-2*M,36);
+ cols.forEach(col=>{ctx.fillStyle=CC.bl;ctx.fillText(cupoTexto(ctx,col.nombre,col.w-12),col.x+8,204)});
+ let y=244;
+ if(!indices.length){ctx.fillStyle=CC.ink;ctx.font=`500 26px ${CFONT}`;ctx.fillText('No hay pedidos en curso.',M,y)}
+ else indices.forEach((i,k)=>{
+  const med=medidas[i];if(k%2===0){ctx.fillStyle='#f4f7fc';ctx.fillRect(M,y,W-2*M,med.alto)}
+  ctx.font=`500 22px ${CFONT}`;ctx.fillStyle=CC.ink;
+  med.lineas.forEach((lineas,c)=>{
+   const derecho=['Total','Seña','Saldo','Costo','Margen'].includes(cols[c].nombre);
+   lineas.forEach((linea,li)=>{const tx=derecho?cols[c].x+cols[c].w-8-ctx.measureText(linea).width:cols[c].x+8;ctx.fillText(linea,tx,y+10+li*28)});
+  });
+  y+=med.alto;
+ });
+ ctx.fillStyle=CC.gr;ctx.font=`400 18px ${CFONT}`;
+ const pie=dueno?'Emitido el '+new Date().toLocaleString('es-AR'):'Emitido el '+new Date().toLocaleString('es-AR')+' · sin costos ni márgenes';
+ ctx.fillText(pie,M,H-36);
+ return cv;
+}
+async function lienzosEnCurso(planilla){
+ try{await Promise.all(['500','700','900'].map(w=>document.fonts.load(`${w} 22px "Zen Kaku Gothic New"`)))}catch(e){}
+ const logo=await loadImg(LOGO),{columnas,filas,dueno,cantidad}=planilla,W=LISTA_W,H=LISTA_H,M=LISTA_M,pesos=pesosColumna(dueno);
+ const suma=pesos.reduce((s,n)=>s+n,0),ancho=W-2*M;let x=M;
+ const cols=columnas.map((nombre,i)=>{const w=i===columnas.length-1?W-M-x:Math.floor(ancho*pesos[i]/suma);const col={nombre,x,w};x+=w;return col});
+ const ctxM=document.createElement('canvas').getContext('2d');ctxM.font=`500 22px ${CFONT}`;
+ const medidas=filas.map(fila=>{const lineas=fila.map((texto,i)=>partirTexto(ctxM,texto,Math.max(24,cols[i].w-16)));return {lineas,alto:Math.max(48,16+Math.max(...lineas.map(l=>l.length))*28)}});
+ const limite=H-244-48,paginas=[];let actual=[],usado=0;
+ medidas.forEach((med,i)=>{if(actual.length&&usado+med.alto>limite){paginas.push(actual);actual=[];usado=0}actual.push(i);usado+=med.alto});
+ if(actual.length||!paginas.length)paginas.push(actual);
+ return paginas.map((indices,n)=>dibujarPaginaLista({W,H,M,cols,filas,medidas,indices,n,total:paginas.length,dueno,logo,cantidad}));
+}
+function pdfDeJpegs(jpegs,anchoPx,altoPx){
+ const encoder=new TextEncoder(),anchoPt='595.28',altoPt=(595.28*altoPx/anchoPx).toFixed(2),chunks=[],offsets=[0];
+ let pos=0;const push=parte=>{const bytes=typeof parte==='string'?encoder.encode(parte):parte;chunks.push(bytes);pos+=bytes.length};
+ const marcar=()=>offsets.push(pos);
+ push('%PDF-1.4\n');
+ const ids=[],piezas=[];let siguiente=3;
+ for(const jpeg of jpegs){
+  const idImagen=siguiente++,idContenido=siguiente++,idPagina=siguiente++;ids.push(idPagina);
+  const stream=`q\n${anchoPt} 0 0 ${altoPt} 0 0 cm\n/Im${idImagen} Do\nQ\n`;
+  piezas.push({id:idImagen,dict:`<< /Type /XObject /Subtype /Image /Width ${anchoPx} /Height ${altoPx} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.length} >>`,stream:jpeg});
+  piezas.push({id:idContenido,dict:`<< /Length ${encoder.encode(stream).length} >>`,stream:encoder.encode(stream)});
+  piezas.push({id:idPagina,texto:`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${anchoPt} ${altoPt}] /Contents ${idContenido} 0 R /Resources << /XObject << /Im${idImagen} ${idImagen} 0 R >> >> >>`});
+ }
+ const objetos=new Map([[1,'<< /Type /Catalog /Pages 2 0 R >>'],[2,`<< /Type /Pages /Kids [${ids.map(id=>id+' 0 R').join(' ')}] /Count ${ids.length} >>`]]);
+ for(const pieza of piezas)objetos.set(pieza.id,pieza.texto?{texto:pieza.texto}:pieza);
+ const total=siguiente-1;
+ for(let id=1;id<=total;id++){
+  marcar();push(id+' 0 obj\n');const obj=objetos.get(id);
+  if(typeof obj==='string')push(obj+'\nendobj\n');
+  else if(obj.texto)push(obj.texto+'\nendobj\n');
+  else{push(obj.dict+'\nstream\n');push(obj.stream);push('\nendstream\nendobj\n')}
+ }
+ const inicio=pos;push(`xref\n0 ${total+1}\n0000000000 65535 f \n`);
+ for(let i=1;i<=total;i++)push(String(offsets[i]).padStart(10,'0')+' 00000 n \n');
+ push(`trailer\n<< /Size ${total+1} /Root 1 0 R >>\nstartxref\n${inicio}\n%%EOF`);
+ const out=new Uint8Array(chunks.reduce((s,c)=>s+c.length,0));let o=0;for(const c of chunks){out.set(c,o);o+=c.length}return out;
+}
+function bajarBlob(blob,nombre){
+ const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=nombre;document.body.appendChild(a);a.click();a.remove();
+ setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+}
+async function pngsDeLienzos(lienzos){
+ const grupos=[];let lote=[],alto=0;
+ for(const lienzo of lienzos){
+  if(lote.length&&alto+lienzo.height>14000){grupos.push(lote);lote=[];alto=0}
+  lote.push(lienzo);alto+=lienzo.height;
+ }
+ if(lote.length)grupos.push(lote);
+ const blobs=[];
+ for(const grupo of grupos){
+  const cv=document.createElement('canvas');cv.width=grupo[0].width;cv.height=grupo.reduce((s,c)=>s+c.height,0);
+  const ctx=cv.getContext('2d');let y=0;for(const l of grupo){ctx.drawImage(l,0,y);y+=l.height}
+  blobs.push(await new Promise(r=>cv.toBlob(r,'image/png')));
+ }
+ return blobs;
+}
+async function exportarEnCurso(){
+ const planilla=planillaEnCurso(),lienzos=await lienzosEnCurso(planilla),jpegs=[];
+ for(const cv of lienzos)jpegs.push(new Uint8Array(await (await new Promise(r=>cv.toBlob(r,'image/jpeg',.92))).arrayBuffer()));
+ const fecha=new Date().toLocaleDateString('en-CA');
+ bajarBlob(new Blob([pdfDeJpegs(jpegs,lienzos[0].width,lienzos[0].height)],{type:'application/pdf'}),'pedidos_en_curso_'+fecha+'.pdf');
+ await new Promise(r=>setTimeout(r,250));
+ const pngs=await pngsDeLienzos(lienzos);
+ for(let i=0;i<pngs.length;i++){
+  bajarBlob(pngs[i],pngs.length===1?'pedidos_en_curso_'+fecha+'.png':'pedidos_en_curso_'+fecha+'_'+(i+1)+'.png');
+  await new Promise(r=>setTimeout(r,250));
+ }
+}
+$('expCurso').onclick=async()=>{
+ const boton=$('expCurso');boton.disabled=true;const texto=boton.textContent;boton.textContent='Armando PDF y PNG…';
+ try{await exportarEnCurso()}catch(e){ask('No se pudo armar la lista: '+(e&&e.message||e),{info:1})}
+ boton.disabled=false;boton.textContent=texto;
+};
+
 /* ---------- Navegación y copias ---------- */
 async function show(t){
  if(document.body.dataset.rol==='empleado'&&!['nuevo','cotizaciones','lista','entregados'].includes(t))t='nuevo';
@@ -988,6 +1346,7 @@ async function show(t){
  ['panel','nuevo','cotizaciones','lista','entregados','fin','costos','zonas'].forEach(s=>$(s).style.display=s===t?'':'none');
  document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
  if(t==='lista')renderLista();if(t==='entregados')renderEntregados();if(t==='zonas')renderZonas();if(t==='panel')renderPanel();if(t==='fin')renderFin();if(t==='costos')renderCostos();if(t==='nuevo')renderItems();
+ renderAvisosEntrada();
 }
 document.querySelectorAll('.tab').forEach(b=>b.onclick=()=>show(b.dataset.t));
 $('exp').onclick=()=>{const a=document.createElement('a');
@@ -1001,6 +1360,7 @@ async function repintar(){
  else if(visible==='fin')renderFin();
  else if(visible==='costos')renderCostos();
  else if(visible==='zonas')renderZonas();
+ renderAvisosEntrada();
 }
 async function importarExcel(archivo){
  if(!window.cgcPlanilla){ask('El lector de Excel todavía se está cargando. Esperá un segundo y volvé a intentar.',{info:1});return}
@@ -1061,6 +1421,10 @@ function aplicarRol(rol){
  $('exp').hidden=$('impB').hidden=rol!=='dueno';
  $('costoW').hidden=rol!=='dueno';
  const costoCot=$('cot-costo-wrap');if(costoCot)costoCot.hidden=rol!=='dueno';
+ const nota=$('expCursoNota');
+ if(nota)nota.textContent=rol==='dueno'
+  ?'Arma un PDF y un PNG con los pedidos que todavía no se entregaron, del más próximo a entregar al más lejano. Incluye totales, costo y margen.'
+  :'Arma un PDF y un PNG con los pedidos que todavía no se entregaron, del más próximo a entregar al más lejano. No incluye costos, márgenes ni otros datos internos de finanzas.';
 }
 function avisar(texto){const el=$('avisoSync');el.hidden=!texto;el.textContent=texto||''}
 function pedidosGuardadosEn(valor){
@@ -1141,6 +1505,7 @@ async function refrescarNube(){
   else if(visible==='fin')renderFin();
   else if(visible==='costos')renderCostos();
   else if(visible==='zonas')renderZonas();
+  renderAvisosEntrada();
  }catch(e){}
 }
 async function boot(){

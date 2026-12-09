@@ -642,57 +642,28 @@ function escaparCot(valor) {
   return String(valor ?? '').replace(/[&<>"]/g, caracter => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[caracter]));
 }
 
-let filtroNumero = null;
-let cotizacionBuscada = null;
-
 function cotizacionesOrdenadas() {
   return [...(window.__cgcDatos?.cotizaciones || [])].sort((a, b) => Number(b.numero) - Number(a.numero));
 }
 
 function pintarCotizaciones() {
   const cuerpo = document.getElementById('cot-lista');
-  if (!cuerpo) return;
-  const todas = cotizacionesOrdenadas();
-  const encontrada = filtroNumero == null ? null : todas.find(item => Number(item.numero) === filtroNumero) || (Number(cotizacionBuscada?.numero) === filtroNumero ? cotizacionBuscada : null);
-  const lista = filtroNumero == null ? todas.slice(0, 5) : (encontrada ? [encontrada] : []);
+  if (!cuerpo || typeof usarLista !== 'function') return;
+  const est = usarLista('cotGuardadas', 10);
+  est.repintar = pintarCotizaciones;
+  const entrada = document.getElementById('qCotGuardadas');
+  if (entrada) est.q = entrada.value;
   const contacto = item => [item.telefono, item.whatsapp && `WhatsApp ${item.whatsapp}`, item.mail].filter(Boolean).join(' · ') || '—';
-  cuerpo.innerHTML = lista.length
-    ? lista.map(item => `<tr><td>${item.numero}</td><td>${escaparCot(item.cliente) || '—'}</td><td>${escaparCot(contacto(item))}</td><td>$${Number(item.total || 0).toLocaleString('es-AR')}</td><td>${item.estado === 'convertida' ? 'Es un pedido' : 'Emitida'}</td><td><button type="button" class="s" data-cot="${item.numero}">Editar</button></td></tr>`).join('')
-    : `<tr><td colspan="6">${filtroNumero == null ? 'Todavía no hay cotizaciones guardadas.' : 'No hay una cotización con ese número.'}</td></tr>`;
-}
-
-async function buscarCotizacion() {
-  const entrada = document.getElementById('cot-abrir-n');
-  const mensaje = document.getElementById('cot-abrir-msg');
-  const crudo = (entrada?.value || '').trim();
-  if (!crudo) {
-    filtroNumero = null;
-    cotizacionBuscada = null;
-    if (mensaje) mensaje.textContent = '';
-    pintarCotizaciones();
-    return;
-  }
-  const numero = Math.trunc(Number(crudo));
-  if (!Number.isInteger(numero) || numero < 1) {
-    if (mensaje) mensaje.textContent = 'Escribí el número de cotización.';
-    return;
-  }
-  filtroNumero = numero;
-  if (cotizacionesOrdenadas().some(item => Number(item.numero) === numero)) {
-    cotizacionBuscada = null;
-    if (mensaje) mensaje.textContent = '';
-    pintarCotizaciones();
-    return;
-  }
-  if (mensaje) mensaje.textContent = 'Buscando…';
-  try {
-    cotizacionBuscada = await window.cgc.obtenerCotizacion(numero);
-    if (mensaje) mensaje.textContent = '';
-  } catch (error) {
-    cotizacionBuscada = null;
-    if (mensaje) mensaje.textContent = error.message || 'No hay una cotización con ese número.';
-  }
-  pintarCotizaciones();
+  const todas = cotizacionesOrdenadas();
+  const filas = todas.map(item => ({
+    texto: [item.numero, item.cliente, item.telefono, item.whatsapp, item.mail].filter(Boolean).join(' '),
+    html: `<tr><td>${item.numero}</td><td>${escaparCot(item.cliente) || '—'}</td><td>${escaparCot(contacto(item))}</td><td>$${Number(item.total || 0).toLocaleString('es-AR')}</td><td>${item.estado === 'convertida' ? 'Es un pedido' : 'Emitida'}</td><td><button type="button" class="s" data-cot="${item.numero}">Editar</button></td></tr>`,
+  }));
+  const corte = cortarLista('cotGuardadas', 10, filas, est.q);
+  cuerpo.innerHTML = corte.visibles.length
+    ? corte.visibles.map(fila => fila.html).join('')
+    : `<tr><td colspan="6">${todas.length ? 'Ninguna cotización coincide con la búsqueda.' : 'Todavía no hay cotizaciones guardadas.'}</td></tr>`;
+  pintarCorte(document.getElementById('metaCotGuardadas'), botonMas('cotGuardadas'), corte);
 }
 
 byId('editar').addEventListener('click', () => {
@@ -718,20 +689,6 @@ byId('nueva').addEventListener('click', () => {
   byId('cliente').focus();
 });
 
-document.getElementById('cot-abrir')?.addEventListener('click', () => { buscarCotizacion(); });
-document.getElementById('cot-abrir-n')?.addEventListener('keydown', evento => {
-  if (evento.key !== 'Enter') return;
-  evento.preventDefault();
-  buscarCotizacion();
-});
-document.getElementById('cot-abrir-n')?.addEventListener('input', () => {
-  if (document.getElementById('cot-abrir-n').value.trim() || filtroNumero == null) return;
-  filtroNumero = null;
-  cotizacionBuscada = null;
-  const mensaje = document.getElementById('cot-abrir-msg');
-  if (mensaje) mensaje.textContent = '';
-  pintarCotizaciones();
-});
 document.getElementById('cot-lista')?.addEventListener('click', evento => {
   const boton = evento.target.closest('[data-cot]');
   if (boton) abrirNumero(Number(boton.dataset.cot));
