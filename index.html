@@ -1178,23 +1178,18 @@ setInterval(()=>{if($('panel').style.display!=='none')renderPanel()},3000);
 
 /* ---------- Alertas al entrar y exportación de pedidos en curso ---------- */
 let avisosOcultos=false;
+function pedidoEnCurso(p){return !!(p&&p.estado!=='Entregado'&&p.estado!=='Cancelado')}
 function renderAvisosEntrada(){
  const caja=$('avisosEntrada');if(!caja)return;
  if(avisosOcultos||!$('login').hidden||!document.body.dataset.rol){if(avisosOcultos)caja.hidden=true;return}
  const hoy=PHoy(),limite=sumaDias(hoy,2);
- const proximos=pedidos.filter(p=>p&&p.estado!=='Cancelado'&&p.estado!=='Entregado'&&p.entrega&&p.entrega>=hoy&&p.entrega<=limite)
-  .sort((a,b)=>a.entrega<b.entrega?-1:a.entrega>b.entrega?1:(a.id||0)-(b.id||0));
- const medidos=pedidos.filter(p=>p&&p.estado!=='Cancelado'&&p.contacto&&p.entrega).map(p=>({p,dias:Pdias(p.entrega,p.contacto)})).filter(x=>Number.isFinite(x.dias));
- let leadHtml;
- if(!medidos.length)leadHtml='<p>Ningún pedido tiene fecha de primer contacto y fecha de entrega, así que no hay lead time para comparar.</p>';
- else{
-  const max=Math.max(...medidos.map(x=>x.dias));
-  const cuales=medidos.filter(x=>x.dias===max).sort((a,b)=>(a.p.id||0)-(b.p.id||0));
-  const lista=cuales.map(x=>`N° ${esc(x.p.id)} de ${esc(x.p.cliente||'sin cliente')} (contacto ${esc(fd(x.p.contacto))} → entrega ${esc(fd(x.p.entrega))})`).join('; ');
-  leadHtml=`<p>El lead time más largo es de <b>${max} ${max===1?'día':'días'}</b>. ${cuales.length===1?'Es el pedido':'Lo comparten'} ${lista}.</p>`;
- }
- const entHtml=proximos.length?'<ul>'+proximos.map(p=>`<li>Pedido N° ${esc(p.id)} de ${esc(p.cliente||'sin cliente')}: entrega ${esc(fd(p.entrega))} (${esc(p.estado||'sin estado')}).</li>`).join('')+'</ul>':'<p>No hay pedidos abiertos con entrega hoy ni en los dos días que siguen.</p>';
- $('avisosEntradaLista').innerHTML=`<div class="aviso-bloque"><h3>Entregas próximas</h3><p class="w">Hoy y los dos días que siguen. No incluye cancelados ni los que ya se entregaron.</p>${entHtml}</div><div class="aviso-bloque"><h3>Lead time más largo</h3><p class="w">Se calcula con los pedidos que no están cancelados y tienen primer contacto y entrega. No es un número fijo.</p>${leadHtml}</div>`;
+ const porFecha=(a,b)=>a.entrega<b.entrega?-1:a.entrega>b.entrega?1:(a.id||0)-(b.id||0);
+ const proximos=pedidos.filter(p=>pedidoEnCurso(p)&&p.entrega&&p.entrega>=hoy&&p.entrega<=limite).sort(porFecha);
+ const vencidos=pedidos.filter(p=>pedidoEnCurso(p)&&p.entrega&&p.entrega<hoy).sort(porFecha);
+ const linea=(p,extra)=>`<li>Pedido N° ${esc(p.id)} de ${esc(p.cliente||'sin cliente')}: entrega ${esc(fd(p.entrega))}${extra} (${esc(p.estado||'sin estado')}).</li>`;
+ const entHtml=proximos.length?'<ul>'+proximos.map(p=>linea(p,'')).join('')+'</ul>':'<p>No hay pedidos en curso con entrega hoy ni en los dos días que siguen.</p>';
+ const venHtml=vencidos.length?'<ul>'+vencidos.map(p=>{const d=Pdias(hoy,p.entrega);return linea(p,`, vencida hace ${d} ${d===1?'día':'días'}`)}).join('')+'</ul>':'<p>No hay pedidos en curso con la fecha de entrega vencida.</p>';
+ $('avisosEntradaLista').innerHTML=`<div class="aviso-bloque"><h3>Entregas próximas</h3><p class="w">Hoy y los dos días que siguen. Solo pedidos en curso: no incluye los entregados ni los cancelados.</p>${entHtml}</div><div class="aviso-bloque"><h3>Entregas vencidas</h3><p class="w">Pedidos en curso cuya fecha de entrega ya pasó. Tampoco incluye entregados ni cancelados.</p>${venHtml}</div>`;
  caja.hidden=false;
 }
 $('avisosOcultar').onclick=()=>{avisosOcultos=true;$('avisosEntrada').hidden=true};
