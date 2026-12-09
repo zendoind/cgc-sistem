@@ -1,5 +1,6 @@
 import { compararSecreto, entornoEfectivo, firmarSesion, leerSesion } from './auth.mjs';
 import { fechaONull, hoyTucuman } from './dinero.mjs';
+import { claveGasto, clavePedido } from './planilla.js';
 
 const ESTADOS = new Set(['Pendiente', 'En taller', 'Listo', 'Entregado', 'Cancelado']);
 const PAGOS = new Set(['pagado', 'parcial', 'pendiente', 'sena']);
@@ -198,7 +199,7 @@ function validarPedido(cuerpo) {
     matriz,
     sena,
     costo: pesosEnteros(cuerpo.costo),
-    notas: texto(cuerpo.notas, 2000),
+    notas: texto(cuerpo.notas, 4000),
     estado,
     total,
     puntadas: pesosEnteros(cuerpo.puntadas),
@@ -287,18 +288,40 @@ export async function handle(request, { store, env: entorno }) {
 
     if (ruta === '/api/importar' && request.method === 'POST') {
       const cuerpo = await leerCuerpo(request);
-      const lista = Array.isArray(cuerpo.pedidos) ? cuerpo.pedidos.slice(0, 500) : [];
+      const planilla = cuerpo.planilla === true;
+      const lista = Array.isArray(cuerpo.pedidos) ? cuerpo.pedidos.slice(0, planilla ? 2000 : 500) : [];
       const actual = await store.listar();
       const actuales = actual.pedidos;
+      const claves = new Set(actuales.map(clavePedido));
+      const clavesGasto = new Set((actual.gastos || []).map(claveGasto));
       let subidos = 0;
       let omitidos = 0;
       let rechazados = 0;
+      const errores = [];
       for (const crudo of lista) {
         let pedido;
         try {
           pedido = validarPedido(crudo);
         } catch {
           rechazados += 1;
+          continue;
+        }
+        if (sesion.rol !== 'dueno') pedido = { ...pedido, costo: 0 };
+        if (planilla) {
+          const clave = clavePedido(pedido);
+          if (claves.has(clave)) {
+            omitidos += 1;
+            continue;
+          }
+          try {
+            const guardado = await store.guardarPedido({ ...pedido, id: null, cotizacion: null });
+            claves.add(clavePedido(guardado));
+            actuales.push(guardado);
+            subidos += 1;
+          } catch (error) {
+            rechazados += 1;
+            if (errores.length < 8) errores.push(error.message || 'No se pudo guardar un pedido.');
+          }
           continue;
         }
         const porId = pedido.id ? actuales.find(item => item.id === pedido.id) : null;
@@ -328,12 +351,48 @@ export async function handle(request, { store, env: entorno }) {
         actuales.push(guardado);
         subidos += 1;
       }
+      let gastosSubidos = 0;
+      let gastosOmitidos = 0;
+      let gastosRechazados = 0;
+      if (planilla && sesion.rol === 'dueno' && Array.isArray(cuerpo.gastos)) {
+        for (const crudo of cuerpo.gastos.slice(0, 2000)) {
+          const concepto = texto(crudo?.concepto, 240).trim();
+          const monto = Math.max(0, Math.round((Number(crudo?.monto) || 0) * 100) / 100);
+          const fecha = fechaONull(crudo?.fecha);
+          if (!concepto || !fecha) {
+            gastosRechazados += 1;
+            continue;
+          }
+          const tipos = ['materiales', 'mano_de_obra', 'envio', 'otro'];
+          const gasto = {
+            fecha,
+            tipo: tipos.includes(crudo?.tipo) ? crudo.tipo : 'otro',
+            concepto,
+            monto,
+            pedido: null,
+            notas: texto(crudo?.notas, 800).trim(),
+          };
+          const clave = claveGasto(gasto);
+          if (clavesGasto.has(clave)) {
+            gastosOmitidos += 1;
+            continue;
+          }
+          try {
+            await store.crearGasto(gasto);
+            clavesGasto.add(clave);
+            gastosSubidos += 1;
+          } catch (error) {
+            gastosRechazados += 1;
+            if (errores.length < 8) errores.push(error.message || 'No se pudo guardar un gasto.');
+          }
+        }
+      }
       let costosGuardados = false;
       if (sesion.rol === 'dueno' && cuerpo.costos && typeof cuerpo.costos === 'object' && !Array.isArray(cuerpo.costos) && !Object.keys(actual.costos || {}).length && Object.keys(cuerpo.costos).length) {
         await store.guardarCostos(validarCostos({ costos: cuerpo.costos }));
         costosGuardados = true;
       }
-      return json({ subidos, omitidos, rechazados, costosGuardados });
+      return json({ subidos, omitidos, rechazados, costosGuardados, gastosSubidos, gastosOmitidos, gastosRechazados, errores });
     }
 
     const pedidoRuta = ruta.match(/^\/api\/pedidos\/(\d+)$/);
@@ -388,7 +447,7 @@ export async function handle(request, { store, env: entorno }) {
     if (ruta === '/api/gastos' && request.method === 'POST') {
       soloDueno(sesion);
       const cuerpo = await leerCuerpo(request);
-      const concepto = texto(cuerpo.concepto, 160).trim();
+      const concepto = texto(cuerpo.concepto, 240).trim();
       if (!concepto) fallar('Falta el concepto del gasto.');
       const tipos = ['materiales', 'mano_de_obra', 'envio', 'otro'];
       return json(await store.crearGasto({
@@ -397,7 +456,7 @@ export async function handle(request, { store, env: entorno }) {
         concepto,
         monto: pesosEnteros(cuerpo.monto),
         pedido: cuerpo.pedido ? Math.trunc(Number(cuerpo.pedido)) : null,
-        notas: texto(cuerpo.notas, 400).trim(),
+        notas: texto(cuerpo.notas, 800).trim(),
       }), 201);
     }
     const gastoRuta = ruta.match(/^\/api\/gastos\/(\d+)$/);
