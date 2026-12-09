@@ -146,9 +146,9 @@ small{color:var(--mu)}
 <button class="s tab" data-t="costos">Costos fijos</button>
 <button class="s tab" data-t="zonas">Zonas y medidas</button></nav>
 <div class="acts"><button class="s" id="exp">Exportar copia</button>
-<button class="s" id="impB">Importar copia</button>
+<button class="s" id="impB">Importar Excel</button>
 <button class="s" id="salir">Salir</button></div>
-<input type="file" id="imp" accept=".json" style="display:none"></header>
+<input type="file" id="imp" accept=".xlsx,.xlsm,.xls,.json,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none"></header>
 <main>
 <p id="avisoSync" class="alert" hidden></p>
 <section id="panel" style="display:none">
@@ -287,6 +287,8 @@ small{color:var(--mu)}
 </section>
 </main>
 <script src="/cgc-api.js"></script>
+<script src="/xlsx.full.min.js"></script>
+<script type="module" src="/planilla-browser.js"></script>
 <script>
 const $=id=>document.getElementById(id);
 const PEDIDO_INICIAL=1330;
@@ -992,14 +994,56 @@ $('exp').onclick=()=>{const a=document.createElement('a');
  a.href=URL.createObjectURL(new Blob([JSON.stringify({pedidos,zonas:ZONAS,costos:COSTOS,cotizaciones:cotizacionesNube,gastos})],{type:'application/json'}));
  a.download='pedidos_bordados_'+new Date().toLocaleDateString('en-CA')+'.json';a.click()};
 $('impB').onclick=()=>$('imp').click();
-$('imp').onchange=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();
+async function repintar(){
+ const visible=['panel','lista','entregados','fin','costos','zonas'].find(id=>$(id).style.display!=='none');
+ if(visible==='lista'||visible==='entregados'){renderLista();renderEntregados()}
+ else if(visible==='panel')renderPanel();
+ else if(visible==='fin')renderFin();
+ else if(visible==='costos')renderCostos();
+ else if(visible==='zonas')renderZonas();
+}
+async function importarExcel(archivo){
+ if(!window.cgcPlanilla){ask('El lector de Excel todavía se está cargando. Esperá un segundo y volvé a intentar.',{info:1});return}
+ avisar('Leyendo '+archivo.name+'…');
+ const carga=window.cgcPlanilla.leer(await archivo.arrayBuffer(), archivo.name);
+ const pedidosPlanilla=carga.pedidos||[];
+ const gastosPlanilla=carga.gastos||[];
+ if(!pedidosPlanilla.length&&!gastosPlanilla.length){
+  avisar('');
+  ask('No encontré pedidos ni gastos. La hoja tiene que tener columnas como Producto, Cliente y Ticket (encabezados en la fila 1 o 2), o Fecha, Concepto y Monto.',{info:1});
+  return;
+ }
+ const repetidos=carga.informe&&carga.informe.omitidos?` En el archivo había ${carga.informe.omitidos} filas repetidas y no se cargan dos veces.`:'' ;
+ const pregunta=`${archivo.name}: ${pedidosPlanilla.length} pedidos`+(gastosPlanilla.length?` y ${gastosPlanilla.length} gastos`:'')+'.'+repetidos+'\nNo se borra nada de lo que ya está. Si el pedido ya estaba, se saltea.';
+ if(!await ask(pregunta,{ok:'Importar'})){avisar('');return}
+ let subidos=0,omitidos=0,rechazados=0,gSub=0,gOmi=0,gRec=0;
+ const paso=30;
+ for(let i=0;i<pedidosPlanilla.length;i+=paso){
+  avisar('Subiendo pedidos… '+Math.min(i+paso,pedidosPlanilla.length)+' de '+pedidosPlanilla.length);
+  const res=await cgc.importar({pedidos:pedidosPlanilla.slice(i,i+paso),planilla:true});
+  subidos+=res.subidos||0;omitidos+=res.omitidos||0;rechazados+=res.rechazados||0;
+ }
+ for(let i=0;i<gastosPlanilla.length;i+=paso){
+  avisar('Subiendo gastos… '+Math.min(i+paso,gastosPlanilla.length)+' de '+gastosPlanilla.length);
+  const res=await cgc.importar({pedidos:[],gastos:gastosPlanilla.slice(i,i+paso),planilla:true});
+  gSub+=res.gastosSubidos||0;gOmi+=res.gastosOmitidos||0;gRec+=res.gastosRechazados||0;
+ }
+ try{aplicarDatos(await cgc.cargar());repintar()}catch(e){}
+ const msg='Pedidos: '+subidos+' importados, '+omitidos+' omitidos'+(rechazados?', '+rechazados+' con error':'')+(gastosPlanilla.length?'.\nGastos: '+gSub+' importados, '+gOmi+' omitidos'+(gRec?', '+gRec+' con error':''):'');
+ avisar(msg.replace(/\n/g,' '));
+ ask(msg,{info:1,ok:'Listo'});
+}
+$('imp').onchange=e=>{const f=e.target.files&&e.target.files[0];e.target.value='';if(!f)return;
+ const nombre=f.name.toLowerCase();
+ if(nombre.endsWith('.xlsx')||nombre.endsWith('.xlsm')||nombre.endsWith('.xls')){importarExcel(f).catch(err=>ask(err.message||'No se pudo importar el Excel.',{info:1}));return}
+ const r=new FileReader();
  r.onload=async()=>{try{const d=JSON.parse(r.result),a=Array.isArray(d)?d:d.pedidos;if(!Array.isArray(a))throw 0;
   if(await ask('Esto reemplaza los pedidos de la nube por los del archivo. ¿Continuar?',{ok:'Reemplazar'})){
    const anteriores=pedidos.map(p=>p.id);
    pedidos=a.map(p=>{normPedido(p);return p});
    if(d.zonas)ZONAS=d.zonas;if(d.costos)COSTOS=d.costos;
    pedidosSnapshot=JSON.stringify(anteriores.map(id=>({id})));
-   await save('pedidos_bordados');if(d.zonas)await save('zonas_bordados');if(d.costos)await save('costos_bordados');renderLista()}}catch(x){ask('Archivo inválido.',{info:1})}};
+   await save('pedidos_bordados');if(d.zonas)await save('zonas_bordados');if(d.costos)await save('costos_bordados');renderLista()}}catch(x){ask('Archivo inválido. Para la planilla del taller elegí el Excel (.xlsx).',{info:1})}};
  r.readAsText(f)};
 function aplicarDatos(datos){
  pedidos=(datos.pedidos||[]).map(normPedido);

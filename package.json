@@ -3,13 +3,14 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "mkdir -p public && cp index.html cotizaciones.css cotizaciones.js cgc-api.js _headers public/",
+    "build": "mkdir -p public && cp index.html cotizaciones.css cotizaciones.js cgc-api.js planilla-browser.js _headers public/ && cp functions/lib/planilla.js public/planilla.js && cp node_modules/xlsx/dist/xlsx.full.min.js public/xlsx.full.min.js",
     "dev": "node scripts/dev-server.mjs",
     "pages": "npm run build && wrangler pages dev public --port 8788",
-    "test": "node --test scripts/test-api.mjs"
+    "test": "node --test scripts/test-api.mjs scripts/test-planilla.mjs"
   },
   "dependencies": {
-    "@supabase/supabase-js": "2.120.0"
+    "@supabase/supabase-js": "2.120.0",
+    "xlsx": "0.18.5"
   },
   "devDependencies": {
     "wrangler": "4.171.0"

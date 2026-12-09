@@ -36,13 +36,27 @@ createServer(async (req, res) => {
       return;
     }
     const pedido = url.pathname === '/' || url.pathname === '/cotizaciones' ? '/index.html' : decodeURIComponent(url.pathname);
-    const archivo = normalize(join(raiz, pedido));
-    if (!archivo.startsWith(raiz)) {
-      res.writeHead(403).end('No permitido');
+    const candidatos = [join(raiz, pedido), join(raiz, 'public', pedido)];
+    if (pedido === '/planilla.js') candidatos.push(join(raiz, 'functions/lib/planilla.js'));
+    if (pedido === '/xlsx.full.min.js') candidatos.push(join(raiz, 'node_modules/xlsx/dist/xlsx.full.min.js'));
+    let contenido;
+    let tipo = 'application/octet-stream';
+    let encontrado = false;
+    for (const candidato of candidatos) {
+      const archivo = normalize(candidato);
+      if (!archivo.startsWith(raiz)) continue;
+      try {
+        contenido = await readFile(archivo);
+        tipo = tipos[extname(archivo)] || tipo;
+        encontrado = true;
+        break;
+      } catch { /* se prueba el siguiente lugar */ }
+    }
+    if (!encontrado) {
+      res.writeHead(404).end('No encontrado');
       return;
     }
-    const contenido = await readFile(archivo);
-    res.writeHead(200, { 'Content-Type': tipos[extname(archivo)] || 'application/octet-stream', 'Cache-Control': 'no-store' });
+    res.writeHead(200, { 'Content-Type': tipo, 'Cache-Control': 'no-store' });
     res.end(contenido);
   } catch (error) {
     res.writeHead(error?.code === 'ENOENT' ? 404 : 500).end(error?.code === 'ENOENT' ? 'No encontrado' : 'Error');
