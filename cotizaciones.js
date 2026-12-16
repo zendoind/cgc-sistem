@@ -649,7 +649,7 @@ function cotizacionesOrdenadas() {
 function pintarCotizaciones() {
   const cuerpo = document.getElementById('cot-lista');
   if (!cuerpo || typeof usarLista !== 'function') return;
-  const est = usarLista('cotGuardadas', 10);
+  const est = usarLista('cotGuardadas', 20);
   est.repintar = pintarCotizaciones;
   const entrada = document.getElementById('qCotGuardadas');
   if (entrada) est.q = entrada.value;
@@ -659,7 +659,7 @@ function pintarCotizaciones() {
     texto: [item.numero, item.cliente, item.telefono, item.whatsapp, item.mail].filter(Boolean).join(' '),
     html: `<tr><td>${item.numero}</td><td>${escaparCot(item.cliente) || '—'}</td><td>${escaparCot(contacto(item))}</td><td>$${Number(item.total || 0).toLocaleString('es-AR')}</td><td>${item.estado === 'convertida' ? 'Es un pedido' : 'Emitida'}</td><td><button type="button" class="s" data-cot="${item.numero}">Editar</button></td></tr>`,
   }));
-  const corte = cortarLista('cotGuardadas', 10, filas, est.q);
+  const corte = cortarLista('cotGuardadas', 20, filas, est.q);
   cuerpo.innerHTML = corte.visibles.length
     ? corte.visibles.map(fila => fila.html).join('')
     : `<tr><td colspan="6">${todas.length ? 'Ninguna cotización coincide con la búsqueda.' : 'Todavía no hay cotizaciones guardadas.'}</td></tr>`;

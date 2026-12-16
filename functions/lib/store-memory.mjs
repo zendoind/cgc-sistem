@@ -78,6 +78,11 @@ export function createMemoryStore() {
         if (copia.id != null && indice < 0 && pedido.id == null) db.pedido -= 1;
         throw error;
       }
+      if (indice >= 0 && pedido.imagenesCargadas === false) {
+        copia.mockups = clonar(db.pedidos[indice].mockups || []);
+        copia.items = clonar(db.pedidos[indice].items || []);
+      }
+      delete copia.imagenesCargadas;
       if (indice < 0) db.pedidos.push(copia);
       else db.pedidos[indice] = copia;
       return clonar(copia);
