@@ -1,25 +1,37 @@
 import { createClient } from '@supabase/supabase-js';
-import { centavosAPesos, pesosACentavos } from './dinero.mjs';
+import { centavosAPesos, hoyTucuman, pesosACentavos } from './dinero.mjs';
+
+const DIAS_ARCHIVO = 14;
 
 const COLUMNAS_NUEVAS = ['medio_pago', 'medio_pago_final', 'publicacion_marketplace', 'whatsapp', 'mail'];
 
-function selectPedido(completo) {
+function selectPedido(completo, conImagenes = true) {
   const cliente = completo ? 'nombre, telefono, whatsapp, mail' : 'nombre, telefono';
   const extras = completo ? 'medio_pago, medio_pago_final, publicacion_marketplace,' : '';
+  const mockups = conImagenes ? 'mockups,' : '';
+  const imagenes = conImagenes ? ', imagenes' : '';
   return `
   id, numero, fecha, canal, ${extras} estacionalidad, rubro, contacto, entrega, fecha_sena,
   fecha_entregado, fecha_cancelado, estado, estado_previo, motivo_cancelacion,
   matriz_centavos, sena_centavos, costo_centavos, abonado_centavos, total_centavos,
-  pago, notas, puntadas, mockups,
+  pago, notas, puntadas, ${mockups}
   cliente:clientes(${cliente}),
   cotizacion:cotizaciones(numero),
   prendas:pedido_prendas(
     orden, prenda, prenda_otra, marca, color, color_modo, tipo_servicio, cantidad, nota, grilla,
     bordados:pedido_bordados(
-      orden, zona, zona_otra, categoria, ancho_cm, alto_cm, hilos, precio_centavos, nota, imagenes
+      orden, zona, zona_otra, categoria, ancho_cm, alto_cm, hilos, precio_centavos, nota${imagenes}
     )
   )
 `;
+}
+
+function imagenesArchivadas(fecha) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha || '')) return false;
+  const [anio, mes, dia] = fecha.split('-').map(Number);
+  const [hoyAnio, hoyMes, hoyDia] = hoyTucuman().split('-').map(Number);
+  const dias = Math.round((Date.UTC(hoyAnio, hoyMes - 1, hoyDia) - Date.UTC(anio, mes - 1, dia)) / 86400000);
+  return dias > DIAS_ARCHIVO;
 }
 
 function selectCotizacion(completo) {
@@ -85,7 +97,7 @@ async function enviar(armar, accion) {
   return datos(resultado, accion);
 }
 
-function pedidoUi(fila) {
+function pedidoUi(fila, conImagenes = true) {
   return {
     id: fila.numero,
     fecha: fila.fecha,
@@ -94,7 +106,9 @@ function pedidoUi(fila) {
     canal: fila.canal,
     est: fila.estacionalidad || '',
     rubro: fila.rubro || '',
-    mockups: fila.mockups || [],
+    mockups: conImagenes ? (fila.mockups || []) : [],
+    imagenesCargadas: conImagenes,
+    imagenesArchivadas: imagenesArchivadas(fila.fecha),
     contacto: fila.contacto || '',
     entrega: fila.entrega || '',
     fsena: fila.fecha_sena || '',
@@ -117,7 +131,7 @@ function pedidoUi(fila) {
         hilos: bordado.hilos || '',
         precio: centavosAPesos(bordado.precio_centavos),
         nota: bordado.nota || '',
-        imgs: bordado.imagenes || [],
+        imgs: conImagenes ? (bordado.imagenes || []) : [],
       })),
     })),
     matriz: centavosAPesos(fila.matriz_centavos),
@@ -217,12 +231,44 @@ export function createSupabaseStore({ url, serviceRoleKey }) {
     global: { fetch },
   });
 
-  async function leerPedido(numero) {
+  async function leerPedido(numero, conImagenes = true) {
     const fila = await enviar(
-      completo => supabase.from('pedidos').select(selectPedido(completo)).eq('numero', numero).maybeSingle(),
+      completo => supabase.from('pedidos').select(selectPedido(completo, conImagenes)).eq('numero', numero).maybeSingle(),
       'leer el pedido',
     );
-    return fila ? pedidoUi(fila) : null;
+    return fila ? pedidoUi(fila, conImagenes) : null;
+  }
+
+  async function exigirCotizacionLibre(cotizacion, numeroPedido) {
+    if (!cotizacion) return;
+    const ocupada = datos(
+      await supabase.from('pedidos').select('numero').eq('cotizacion_id', cotizacion.id).maybeSingle(),
+      'revisar la cotización',
+    );
+    if (ocupada && ocupada.numero !== numeroPedido) {
+      const error = new Error(`La cotización N° ${cotizacion.numero} ya está vinculada al pedido N° ${ocupada.numero}.`);
+      error.status = 409;
+      throw error;
+    }
+  }
+
+  function aclararCotizacionDuplicada(error, cotizacion) {
+    const texto = String(error?.message || '');
+    if (error?.status === 409) return error;
+    if (/pedidos_cotizacion_unica|duplicate key|llave duplicada|23505/i.test(texto)) {
+      const claro = new Error(`La cotización N° ${cotizacion?.numero ?? ''} ya está vinculada a otro pedido.`);
+      claro.status = 409;
+      return claro;
+    }
+    return error;
+  }
+
+  async function deshacerPedidoNuevo(id, cotizacionId) {
+    if (!id) return;
+    if (cotizacionId) {
+      await supabase.from('cotizaciones').update({ estado: 'emitida' }).eq('id', cotizacionId);
+    }
+    await supabase.from('pedidos').delete().eq('id', id);
   }
 
   async function idPedido(numero) {
@@ -308,7 +354,7 @@ export function createSupabaseStore({ url, serviceRoleKey }) {
   return {
     async listar() {
       const [pedidos, cotizaciones, zonas, costos, config, gastos] = await Promise.all([
-        enviar(completo => supabase.from('pedidos').select(selectPedido(completo)).order('numero', { ascending: false }), 'leer los pedidos'),
+        enviar(completo => supabase.from('pedidos').select(selectPedido(completo, false)).order('numero', { ascending: false }), 'leer los pedidos'),
         enviar(completo => supabase.from('cotizaciones').select(selectCotizacion(completo)).order('numero', { ascending: false }), 'leer las cotizaciones'),
         supabase.from('zonas').select('orden, nombre, ancho_max_cm, alto_max_cm').order('orden'),
         supabase.from('costos_fijos').select('anio, mes, orden, concepto, monto_centavos, es_depreciacion, ipc_trimestral').order('orden'),
@@ -327,7 +373,7 @@ export function createSupabaseStore({ url, serviceRoleKey }) {
         });
       }
       return {
-        pedidos: (pedidos || []).map(pedidoUi),
+        pedidos: (pedidos || []).map(fila => pedidoUi(fila, false)),
         cotizaciones: (cotizaciones || []).map(cotizacionUi),
         zonas: datos(zonas, 'leer las zonas').map(zona => ({
           n: zona.nombre,
@@ -358,6 +404,7 @@ export function createSupabaseStore({ url, serviceRoleKey }) {
         error.status = 404;
         throw error;
       }
+      await exigirCotizacionLibre(cotizacion, pedido.id);
       const fila = {
         cliente_id: cliente,
         cotizacion_id: cotizacion?.id || null,
@@ -387,42 +434,55 @@ export function createSupabaseStore({ url, serviceRoleKey }) {
         publicacion_marketplace: pedido.publicacion || '',
       };
       let interno = pedido.id ? await idPedido(pedido.id) : null;
-      if (pedido.id && interno && interno.cotizacion_id && interno.cotizacion_id !== fila.cotizacion_id) {
-        datos(await supabase.from('cotizaciones').update({ estado: 'emitida' }).eq('id', interno.cotizacion_id), 'soltar la cotización anterior');
-      }
-      const filaPara = completo => (completo ? fila : sinColumnasNuevas(fila));
-      if (!interno && pedido.id) {
-        const creado = await enviar(
-          completo => supabase.from('pedidos').insert({ ...filaPara(completo), numero: pedido.id }).select('id').single(),
-          'importar el pedido',
-        );
-        interno = { id: creado.id, cotizacion_id: fila.cotizacion_id };
-        datos(await supabase.rpc('asegurar_secuencia', { cual: 'pedido', minimo: pedido.id }), 'actualizar la numeración de pedidos');
-      } else if (!interno) {
-        const numero = datos(await supabase.rpc('tomar_numero', { cual: 'pedido' }), 'numerar el pedido');
-        const creado = await enviar(
-          completo => supabase.from('pedidos').insert({ ...filaPara(completo), numero }).select('id, numero').single(),
-          'crear el pedido',
-        );
-        interno = creado;
-        pedido = { ...pedido, id: creado.numero };
-      } else {
-        await enviar(
-          completo => supabase.from('pedidos').update(filaPara(completo)).eq('id', interno.id),
-          'actualizar el pedido',
-        );
-      }
-      if (cotizacion) {
-        const ocupada = datos(await supabase.from('pedidos').select('numero').eq('cotizacion_id', cotizacion.id).neq('id', interno.id).maybeSingle(), 'revisar la cotización');
-        if (ocupada) {
-          const error = new Error(`La cotización N° ${cotizacion.numero} ya está vinculada al pedido N° ${ocupada.numero}.`);
-          error.status = 409;
-          throw error;
+      const conservarImagenes = Boolean(interno) && pedido.imagenesCargadas === false;
+      const filaPara = completo => {
+        const base = completo ? { ...fila } : sinColumnasNuevas(fila);
+        if (conservarImagenes) delete base.mockups;
+        return base;
+      };
+      let creadoAhora = null;
+      try {
+        if (pedido.id && interno && interno.cotizacion_id && interno.cotizacion_id !== fila.cotizacion_id) {
+          datos(await supabase.from('cotizaciones').update({ estado: 'emitida' }).eq('id', interno.cotizacion_id), 'soltar la cotización anterior');
         }
-        datos(await supabase.from('cotizaciones').update({ estado: 'convertida' }).eq('id', cotizacion.id), 'vincular la cotización');
+        if (!interno && pedido.id) {
+          const creado = await enviar(
+            completo => supabase.from('pedidos').insert({ ...filaPara(completo), numero: pedido.id }).select('id').single(),
+            'importar el pedido',
+          );
+          creadoAhora = creado.id;
+          interno = { id: creado.id, cotizacion_id: fila.cotizacion_id };
+          datos(await supabase.rpc('asegurar_secuencia', { cual: 'pedido', minimo: pedido.id }), 'actualizar la numeración de pedidos');
+        } else if (!interno) {
+          const numero = datos(await supabase.rpc('tomar_numero', { cual: 'pedido' }), 'numerar el pedido');
+          const creado = await enviar(
+            completo => supabase.from('pedidos').insert({ ...filaPara(completo), numero }).select('id, numero').single(),
+            'crear el pedido',
+          );
+          creadoAhora = creado.id;
+          interno = creado;
+          pedido = { ...pedido, id: creado.numero };
+        } else {
+          await enviar(
+            completo => supabase.from('pedidos').update(filaPara(completo)).eq('id', interno.id),
+            'actualizar el pedido',
+          );
+        }
+        if (cotizacion) {
+          const ocupada = datos(await supabase.from('pedidos').select('numero').eq('cotizacion_id', cotizacion.id).neq('id', interno.id).maybeSingle(), 'revisar la cotización');
+          if (ocupada) {
+            const error = new Error(`La cotización N° ${cotizacion.numero} ya está vinculada al pedido N° ${ocupada.numero}.`);
+            error.status = 409;
+            throw error;
+          }
+          datos(await supabase.from('cotizaciones').update({ estado: 'convertida' }).eq('id', cotizacion.id), 'vincular la cotización');
+        }
+        if (!conservarImagenes) await guardarPrendasPedido(interno.id, pedido.items);
+        return leerPedido(pedido.id, false);
+      } catch (error) {
+        if (creadoAhora) await deshacerPedidoNuevo(creadoAhora, cotizacion?.id || null);
+        throw aclararCotizacionDuplicada(error, cotizacion);
       }
-      await guardarPrendasPedido(interno.id, pedido.items);
-      return leerPedido(pedido.id);
     },
     async borrarPedido(numero) {
       const interno = await idPedido(numero);

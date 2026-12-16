@@ -236,7 +236,7 @@ small{color:var(--mu)}
  <div><p class="cot-kicker">CGC BORDADOS <span> / </span> GESTIÓN DEL TALLER</p><h2 id="cot-title">Cotizaciones</h2><p>Prepará un presupuesto a medida y descargalo listo para enviar.</p></div>
  <div class="cot-stamp"><span>N° DE COTIZACIÓN</span><strong id="cot-numero">Sin emitir</strong><small>Numeración automática</small></div>
 </div>
-<div class="card"><h2>Cotizaciones guardadas</h2><p class="w">Se muestran 10, de la más reciente a la más vieja. + Ver más carga otras 10. El buscador filtra todas, por número, cliente o contacto (teléfono, WhatsApp o mail). El mail no es obligatorio.</p>
+<div class="card"><h2>Cotizaciones guardadas</h2><p class="w">Se muestran 20, de la más reciente a la más vieja. + Ver más carga otras 20. El buscador filtra todas, por número, cliente o contacto (teléfono, WhatsApp o mail). El mail no es obligatorio.</p>
 <input id="qCotGuardadas" class="lista-q" data-lista="cotGuardadas" placeholder="Buscar por número, cliente o contacto…" autocomplete="off">
 <p class="w lista-meta" id="metaCotGuardadas"></p>
 <p class="w" id="cot-abrir-msg"></p>
@@ -284,7 +284,7 @@ small{color:var(--mu)}
 <section id="entregados" style="display:none">
 <div class="card"><input id="qE" class="lista-q" data-lista="entregados" placeholder="Buscar en todo el historial por cliente o N°…" autocomplete="off">
 <p class="w lista-meta" id="metaE"></p>
-<p class="w" style="margin:8px 0 0">Mismo formato que los pedidos en curso. Se muestran 5. + Ver más carga otros 5. El buscador filtra todo el historial, no solo lo que se ve.</p></div>
+<p class="w" style="margin:8px 0 0">Mismo formato que los pedidos en curso. Se muestran 20. + Ver más carga otros 20. El buscador filtra todo el historial, no solo lo que se ve.</p></div>
 <div class="card"><div id="tbE" class="pedidos"></div>
 <button type="button" class="s ver-mas" data-lista="entregados" hidden>+ Ver más</button></div>
 </section>
@@ -517,6 +517,10 @@ $('cotFill').onclick=async()=>{
  $('cotFillMsg').textContent='Buscando…';
  try{
   const q=await cgc.obtenerCotizacion(n);
+  if(q.pedidoNumero&&q.pedidoNumero!==editId){
+   $('cotFillMsg').textContent='La cotización N° '+q.numero+' ya está vinculada al pedido N° '+q.pedidoNumero+'. No se creó otro pedido.';
+   return;
+  }
   $('cli').value=q.cliente||'';$('tel').value=q.telefono||'';
   items=(q.items||[]).map(it=>{
    const conocida=PRENDAS.includes(it.prenda);
@@ -543,7 +547,7 @@ $('save').onclick=async()=>{
   cliente:$('cli').value.trim(),tel:$('tel').value.trim(),canal:$('canal').value,publicacion:$('canal').value==='Marketplace'?$('mktPub').value.trim():'',est:$('est').value,rubro:$('est').value==='Ciclo laboral'?$('rub').value.trim():'',
   mockups:[...mocks],contacto:$('fcon').value,entrega:$('ent').value,fsena:$('fsena').value,items:JSON.parse(JSON.stringify(items)),
   matriz:Math.round(+$('matriz').value||0),sena:Math.round(+$('sena').value||0),medioPago:$('medio').value,medioPagoFinal:old?.medioPagoFinal||'',costo:esDueno()?Math.round(+$('costo').value||0):(old?.costo||0),notas:$('notas').value,
-  estado:old?old.estado:'Pendiente',pago,abonado:Math.round(+$('abonado').value||0),cobrado:pago==='pagado',cotizacion:cotizacionVinculo||old?.cotizacion||null,
+  estado:old?old.estado:'Pendiente',pago,abonado:Math.round(+$('abonado').value||0),cobrado:pago==='pagado',cotizacion:cotizacionVinculo||old?.cotizacion||null,imagenesCargadas:true,
   puntadas:old?old.puntadas||0:0,fentregado:old?.fentregado||'',fcanc:old?.fcanc||'',motivo:old?.motivo||'',prev:old?.prev||''};
  p.total=total(p.items)+p.matriz;
  if(old)Object.assign(old,p);else pedidos.push(p);
@@ -642,7 +646,7 @@ function renderLista(){
  renderAvisosEntrada();
 }
 function renderEntregados(){
- const est=usarLista('entregados',5);
+ const est=usarLista('entregados',20);
  est.repintar=renderEntregados;
  est.q=$('qE').value;
  const q=sinAcento(est.q.trim());
@@ -683,11 +687,13 @@ async function clickPedido(e){
  const tr=e.target.closest('[data-id]');if(!tr||!tr.dataset.id||e.target.closest('.ver-mas'))return;
  const p=pedidos.find(x=>String(x.id)===String(tr.dataset.id)),g=e.target.dataset;if(!p)return;
  if(g.ed!==undefined){
-  editId=p.id;cotizacionVinculo=p.cotizacion||null;items=JSON.parse(JSON.stringify(p.items)).map(norm);mocks=[...(p.mockups||[])];renderMock();subT('ped');
-  $('cli').value=p.cliente;$('tel').value=p.tel;$('canal').value=p.canal||'Presencial';$('mktPub').value=p.publicacion||'';mostrarMarketplace();$('est').value=p.est;$('rub').value=p.rubro||'';rubVis();
-  $('fcon').value=p.contacto||'';$('ent').value=p.entrega;$('fsena').value=p.fsena||'';
-  $('matriz').value=p.matriz||'';$('sena').value=p.sena;$('medio').value=p.medioPago||'';$('costo').value=esDueno()?(p.costo||0):'';$('notas').value=p.notas;
-  $('pago').value=p.pago||'pendiente';$('abonado').value=abonadoDe(p);$('cotN').value=p.cotizacion||'';
+  let completo=p;
+  try{completo=await pedidoConImagenes(p)}catch(err){errorNube(err);return}
+  editId=completo.id;cotizacionVinculo=completo.cotizacion||null;items=JSON.parse(JSON.stringify(completo.items||[])).map(norm);mocks=[...(completo.mockups||[])];renderMock();subT('ped');
+  $('cli').value=completo.cliente;$('tel').value=completo.tel;$('canal').value=completo.canal||'Presencial';$('mktPub').value=completo.publicacion||'';mostrarMarketplace();$('est').value=completo.est;$('rub').value=completo.rubro||'';rubVis();
+  $('fcon').value=completo.contacto||'';$('ent').value=completo.entrega;$('fsena').value=completo.fsena||'';
+  $('matriz').value=completo.matriz||'';$('sena').value=completo.sena;$('medio').value=completo.medioPago||'';$('costo').value=esDueno()?(completo.costo||0):'';$('notas').value=completo.notas;
+  $('pago').value=completo.pago||'pendiente';$('abonado').value=abonadoDe(completo);$('cotN').value=completo.cotizacion||'';
   $('save').textContent='Guardar cambios (N° '+p.id+')';show('nuevo');
  }
  if(g.cn!==undefined){
@@ -825,7 +831,17 @@ async function jpgComprobante(p,t,modo){
  return new Promise(r=>cv.toBlob(r,'image/jpeg',.92))}
 
 const compNombre=(p,t,modo)=>`${modo==='tai'?'ficha_taller':'comprobante_'+(modo==='neg'?'negocio':'cliente')+'_'+t}_pedido_${p.id}_${String(p.cliente).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\W+/g,'_')}.jpg`;
-async function bajarComp(p,t,modo){const a=document.createElement('a');a.href=URL.createObjectURL(await jpgComprobante(p,t,modo));a.download=compNombre(p,t,modo);document.body.appendChild(a);a.click();a.remove()}
+async function pedidoConImagenes(p){
+ if(!p||p.id==null||p.imagenesCargadas===true)return p;
+ const completo=await cgc.obtenerPedido(p.id);
+ if(completo)completo.imagenesCargadas=true;
+ return completo||p;
+}
+async function bajarComp(p,t,modo){
+ let completo=p;
+ try{completo=await pedidoConImagenes(p)}catch(e){errorNube(e);return}
+ const a=document.createElement('a');a.href=URL.createObjectURL(await jpgComprobante(completo,t,modo));a.download=compNombre(completo,t,modo);document.body.appendChild(a);a.click();a.remove()
+}
 
 function waDialog(p){
  let t=tipoDef(p),seq=0,prevUrl='';
@@ -944,9 +960,9 @@ function renderFin(){
  ticketPeriodoTxt=mensual?`${MESES[+cm]} ${cy}`:`Año ${cy} (todos los meses)`;
  ticketTiposCache=tiposProducto(rows);
  if(document.getElementById('dlgTipos')&&listasPagina.get('tipos')?.repintar)listasPagina.get('tipos').repintar();
- usarLista('ft',5).repintar=renderFin;
+ usarLista('ft',20).repintar=renderFin;
  const filasDet=rows.map(r=>({texto:[r.prod,MESES[r.mes],r.p.cliente,r.p.id,r.cat,r.u,r.p.puntadas,r.tp,r.matriz,r.ticket,r.costo,r.margen,r.p.est,r.p.rubro,r.p.canal,r.p.contacto,r.p.fsena,r.p.entrega,r.lt,r.p.pago].join(' '),html:htmlFilaDetallada(r),r}));
- const corteFt=cortarLista('ft',5,filasDet,$('qFt').value);
+ const corteFt=cortarLista('ft',20,filasDet,$('qFt').value);
  $('ft').querySelector('thead').innerHTML='<tr>'+FH.map(h=>`<th>${h}</th>`).join('')+'</tr>';
  $('ftBody').innerHTML=corteFt.visibles.length?corteFt.visibles.map(f=>f.html).join(''):`<tr><td colspan="${FH.length}">${rows.length?'Ningún pedido coincide con la búsqueda.':'Sin pedidos en este período.'}</td></tr>`;
  const base=corteFt.filtradas.map(f=>f.r),Lt=ltsDe(base),td=a=>a.map(x=>`<td>${x}</td>`).join('');
@@ -970,8 +986,8 @@ function renderFinExtra(rows){
  rows.forEach(r=>{(r.p.items||[]).forEach(it=>{const n=nombrePrenda(it)||'Sin prenda';if(!porPrenda.has(n))porPrenda.set(n,{n,u:0,ticket:0});const o=porPrenda.get(n);o.u+=+it.cant||0;o.ticket+=sub(it)});
   const c=r.p.cliente||'Sin cliente';if(!porCliente.has(c))porCliente.set(c,{n:c,pedidos:0,ticket:0,saldo:0});const o=porCliente.get(c);o.pedidos++;o.ticket+=r.ticket;o.saldo+=saldo(r.p)});
  const tabla=(el,cabezas,filas)=>$(el).innerHTML=filas.length?'<tr>'+cabezas.map(h=>`<th>${h}</th>`).join('')+'</tr>'+filas.join(''):'<tr><td>Sin datos en este período.</td></tr>';
- pintarPaginada('prenda',10,$('qPrenda'),$('metaPrenda'),'fPrenda',['PRENDA','UNIDADES','FACTURADO'],[...porPrenda.values()].sort((a,b)=>b.ticket-a.ticket).map(o=>({texto:[o.n,o.u,o.ticket].join(' '),html:'<tr>'+[esc(o.n),o.u,$$(o.ticket)].map(v=>`<td>${v}</td>`).join('')+'</tr>'})),'Ninguna prenda coincide con la búsqueda.');
- pintarPaginada('cliente',10,$('qCliente'),$('metaCliente'),'fCliente',['CLIENTE','PEDIDOS','FACTURADO','SALDO'],[...porCliente.values()].sort((a,b)=>b.ticket-a.ticket).map(o=>({texto:[o.n,o.pedidos,o.ticket,o.saldo].join(' '),html:'<tr>'+[esc(o.n),o.pedidos,$$(o.ticket),$$(o.saldo)].map(v=>`<td>${v}</td>`).join('')+'</tr>'})),'Ningún cliente coincide con la búsqueda.');
+ pintarPaginada('prenda',20,$('qPrenda'),$('metaPrenda'),'fPrenda',['PRENDA','UNIDADES','FACTURADO'],[...porPrenda.values()].sort((a,b)=>b.ticket-a.ticket).map(o=>({texto:[o.n,o.u,o.ticket].join(' '),html:'<tr>'+[esc(o.n),o.u,$$(o.ticket)].map(v=>`<td>${v}</td>`).join('')+'</tr>'})),'Ninguna prenda coincide con la búsqueda.');
+ pintarPaginada('cliente',20,$('qCliente'),$('metaCliente'),'fCliente',['CLIENTE','PEDIDOS','FACTURADO','SALDO'],[...porCliente.values()].sort((a,b)=>b.ticket-a.ticket).map(o=>({texto:[o.n,o.pedidos,o.ticket,o.saldo].join(' '),html:'<tr>'+[esc(o.n),o.pedidos,$$(o.ticket),$$(o.saldo)].map(v=>`<td>${v}</td>`).join('')+'</tr>'})),'Ningún cliente coincide con la búsqueda.');
  const pagos=PAGOS.map(([v,n])=>{const lista=rows.filter(r=>r.p.pago===v);return {n,c:lista.length,t:lista.reduce((s,r)=>s+r.ticket,0)}});
  tabla('fPago',['ESTADO','PEDIDOS','FACTURADO'],pagos.map(o=>'<tr>'+[o.n,o.c,$$(o.t)].map(v=>`<td>${v}</td>`).join('')+'</tr>'));
  const cobrar=pedidos.filter(p=>p.estado==='Entregado'&&saldo(p)>0&&pasaFin(p));
@@ -981,12 +997,12 @@ function renderFinExtra(rows){
  const convertidas=cotis.filter(c=>c.estado==='convertida').length;
  $('fConv').textContent=cotis.length?`Conversión: ${convertidas} de ${cotis.length} cotizaciones se hicieron pedido (${Math.round(convertidas*100/cotis.length)}%).`:'Todavía no hay cotizaciones en este período.';
  const hoy=PHoy();
- pintarPaginada('coti',10,$('qCoti'),$('metaCoti'),'fCoti',['N°','CLIENTE','FECHA','TOTAL','COSTO EST.','MARGEN','ESTADO'],cotis.map(c=>{const costo=c.costoEstimado==null?null:+c.costoEstimado;const margen=costo==null?null:(+c.total||0)-costo;const vencida=c.estado==='emitida'&&c.fecha&&sumaDias(c.fecha,5)<hoy;const estado=c.estado==='convertida'?'Convertida':vencida?'Vencida':'Vigente';return {texto:[c.numero,c.cliente,c.fecha,c.total,estado].join(' '),html:'<tr>'+[c.numero,esc(c.cliente)||'—',fd(c.fecha),$$(c.total),costo==null?'—':$$(costo),margen==null?'—':$$(margen),estado].map(v=>`<td>${v}</td>`).join('')+'</tr>'}}),'Ninguna cotización coincide con la búsqueda.');
+ pintarPaginada('coti',20,$('qCoti'),$('metaCoti'),'fCoti',['N°','CLIENTE','FECHA','TOTAL','COSTO EST.','MARGEN','ESTADO'],cotis.map(c=>{const costo=c.costoEstimado==null?null:+c.costoEstimado;const margen=costo==null?null:(+c.total||0)-costo;const vencida=c.estado==='emitida'&&c.fecha&&sumaDias(c.fecha,5)<hoy;const estado=c.estado==='convertida'?'Convertida':vencida?'Vencida':'Vigente';return {texto:[c.numero,c.cliente,c.fecha,c.total,estado].join(' '),html:'<tr>'+[c.numero,esc(c.cliente)||'—',fd(c.fecha),$$(c.total),costo==null?'—':$$(costo),margen==null?'—':$$(margen),estado].map(v=>`<td>${v}</td>`).join('')+'</tr>'}}),'Ninguna cotización coincide con la búsqueda.');
  const gastosPeriodo=gastos.filter(g=>enFecha({fecha:g.fecha,cliente:''}));
  const tipos={materiales:'Materiales',mano_de_obra:'Mano de obra',envio:'Envío',otro:'Otro'};
- usarLista('gastos',5).repintar=renderFin;
+ usarLista('gastos',20).repintar=renderFin;
  const filasGasto=gastosPeriodo.map(g=>({texto:[g.fecha,tipos[g.tipo]||g.tipo,g.concepto,g.monto,g.pedido].join(' '),html:`<tr><td>${fd(g.fecha)}</td><td>${esc(tipos[g.tipo]||g.tipo)}</td><td>${esc(g.concepto)}</td><td>${$$(g.monto)}</td><td>${esc(g.pedido)||'—'}</td><td><button type="button" class="s" data-gasto="${esc(g.id)}">Quitar</button></td></tr>`}));
- const corteGastos=cortarLista('gastos',5,filasGasto,$('qGastos').value);
+ const corteGastos=cortarLista('gastos',20,filasGasto,$('qGastos').value);
  $('gBody').innerHTML=corteGastos.visibles.length?corteGastos.visibles.map(f=>f.html).join(''):`<tr><td colspan="6">${gastosPeriodo.length?'Ningún gasto coincide con la búsqueda.':'Sin gastos en este período.'}</td></tr>`;
  pintarCorte($('metaGastos'),botonMas('gastos'),corteGastos);
  const sumaGastos=gastosPeriodo.reduce((s,g)=>s+(+g.monto||0),0);
@@ -1009,11 +1025,11 @@ $('fpdf').onclick=()=>{
 };
 function abrirTicketTipos(){
  document.getElementById('dlgTipos')?.remove();
- const est=usarLista('tipos',10);est.q='';est.n=10;
+ const est=usarLista('tipos',20);est.q='';est.n=20;
  const d=document.createElement('div');d.id='dlgTipos';
  d.style.cssText='position:fixed;inset:0;background:#050c1acc;backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:16px;z-index:99';
  d.innerHTML=`<div class="card dlg" style="max-width:760px;width:100%;margin:0;max-height:94vh;overflow:auto"><h2>Ticket promedio por tipo de producto</h2>
- <p class="w" id="tiposPeriodo"></p><p class="w">Cada tipo suma lo facturado en esa prenda. La matriz no se reparte. El promedio es ese total dividido la cantidad de pedidos que incluyen la prenda. Se muestran 10. + Ver más carga otras 10 y el buscador mira todos los tipos.</p>
+ <p class="w" id="tiposPeriodo"></p><p class="w">Cada tipo suma lo facturado en esa prenda. La matriz no se reparte. El promedio es ese total dividido la cantidad de pedidos que incluyen la prenda. Se muestran 20. + Ver más carga otras 20 y el buscador mira todos los tipos.</p>
  <input class="lista-q" data-lista="tipos" placeholder="Buscar tipo de producto…" autocomplete="off"><p class="w lista-meta"></p>
  <div class="scroll"><table><thead><tr><th>TIPO DE PRODUCTO</th><th>PEDIDOS</th><th>UNIDADES</th><th>FACTURADO</th><th>TICKET PROMEDIO</th></tr></thead><tbody></tbody></table></div>
  <div style="display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;margin-top:12px"><button type="button" class="s ver-mas" data-lista="tipos" hidden>+ Ver más</button><button type="button" class="s" data-a="cerrar">Cerrar</button></div></div>`;
@@ -1022,7 +1038,7 @@ function abrirTicketTipos(){
   if(input&&document.activeElement!==input)input.value=est.q;
   if(input)est.q=input.value;
   const filas=ticketTiposCache.map(o=>({texto:[o.n,o.pedidos,o.u,o.facturado].join(' '),o}));
-  const corte=cortarLista('tipos',10,filas,est.q);
+  const corte=cortarLista('tipos',20,filas,est.q);
   d.querySelector('#tiposPeriodo').textContent='Período: '+ticketPeriodoTxt+'.';
   d.querySelector('tbody').innerHTML=corte.visibles.length?corte.visibles.map(({o})=>'<tr>'+[esc(o.n),o.pedidos,o.u,$$(o.facturado),$$(o.pedidos?o.facturado/o.pedidos:0)].map(v=>`<td>${v}</td>`).join('')+'</tr>').join(''):`<tr><td colspan="5">${ticketTiposCache.length?'Ningún tipo coincide con la búsqueda.':'No hay prendas en este período.'}</td></tr>`;
   pintarCorte(d.querySelector('.lista-meta'),d.querySelector('.ver-mas'),corte);
@@ -1174,7 +1190,6 @@ function renderPanel(){
   +atr.map(r=>'<tr>'+[r.p.id,esc(r.p.cliente),fd(r.p.entrega),`<span class="mal">${r.d}</span>`,esc(r.p.estado),$$(saldo(r.p))].map(v=>`<td>${v}</td>`).join('')+'</tr>').join('')
   :'<tr><td>No hay pedidos atrasados ✓</td></tr>'}
 $('py').onchange=$('pm').onchange=renderPanel;
-setInterval(()=>{if($('panel').style.display!=='none')renderPanel()},3000);
 
 /* ---------- Alertas al entrar y exportación de pedidos en curso ---------- */
 let avisosOcultos=false;
@@ -1337,7 +1352,6 @@ $('expCurso').onclick=async()=>{
 /* ---------- Navegación y copias ---------- */
 async function show(t){
  if(document.body.dataset.rol==='empleado'&&!['nuevo','cotizaciones','lista','entregados'].includes(t))t='nuevo';
- if(['lista','entregados','panel','fin','costos'].includes(t)&&editId==null&&cgc.sesion()){try{aplicarDatos(await cgc.cargar())}catch(e){}}
  ['panel','nuevo','cotizaciones','lista','entregados','fin','costos','zonas'].forEach(s=>$(s).style.display=s===t?'':'none');
  document.querySelectorAll('.tab').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
  if(t==='lista')renderLista();if(t==='entregados')renderEntregados();if(t==='zonas')renderZonas();if(t==='panel')renderPanel();if(t==='fin')renderFin();if(t==='costos')renderCostos();if(t==='nuevo')renderItems();
@@ -1513,9 +1527,7 @@ async function boot(){
  limpiar();
  show(location.pathname.replace(/\/$/,'')==='/cotizaciones'?'cotizaciones':(s.rol==='dueno'?'panel':'nuevo'));
 }
-setInterval(()=>{if(document.visibilityState==='visible')refrescarNube()},4000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')refrescarNube()});
-window.addEventListener('focus',()=>refrescarNube());
 $('loginForm').onsubmit=async e=>{e.preventDefault();$('loginErr').textContent='Ingresando…';
  try{await cgc.entrar($('clave').value);$('clave').value='';$('loginErr').textContent='';await boot()}
  catch(err){$('loginErr').textContent=err.message||'No se pudo ingresar.'}};

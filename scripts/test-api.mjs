@@ -234,6 +234,57 @@ test('marketplace, contacto de cotización y subida sin duplicar', async () => {
   assert.equal(todos.cuerpo.pedidos.some(item => item.costo != null), false);
 });
 
+test('una cotización ya vinculada no crea otro pedido ni deja uno vacío', async () => {
+  const store = createMemoryStore();
+  const dueno = (await json(await llamar(store, '/api/sesion', { method: 'POST', body: { clave: 'cgc' } }))).cuerpo.token;
+  const solicitud = crypto.randomUUID();
+  const cot = await json(await llamar(store, '/api/cotizaciones', { method: 'POST', token: dueno, body: cotizacion(solicitud) }));
+  const cuerpo = {
+    cliente: 'María Pérez', tel: '3815550000', canal: 'WhatsApp', cotizacion: cot.cuerpo.numero,
+    items: [{ prenda: 'Remera', cant: 1, bs: [{ zona: 'Pecho izquierdo', precio: 2000, imgs: ['data:image/jpeg;base64,abc'] }] }],
+    mockups: ['data:image/jpeg;base64,mock'],
+  };
+  const primero = await json(await llamar(store, '/api/pedidos', { method: 'PUT', token: dueno, body: cuerpo }));
+  assert.equal(primero.status, 200);
+  assert.equal(primero.cuerpo.items.length, 1);
+  assert.equal(primero.cuerpo.mockups[0], 'data:image/jpeg;base64,mock');
+  const repetido = await json(await llamar(store, '/api/pedidos', { method: 'PUT', token: dueno, body: { ...cuerpo, cliente: 'Otro' } }));
+  assert.equal(repetido.status, 409);
+  assert.match(repetido.cuerpo.error, /ya está vinculada al pedido N° 1330/);
+  const lista = await json(await llamar(store, '/api/datos', { token: dueno }));
+  assert.equal(lista.cuerpo.pedidos.length, 1);
+  assert.equal(lista.cuerpo.pedidos[0].cliente, 'María Pérez');
+  assert.equal(lista.cuerpo.pedidos[0].items.length, 1);
+  assert.equal(lista.cuerpo.pedidos[0].imagenesCargadas, false);
+  assert.deepEqual(lista.cuerpo.pedidos[0].mockups, []);
+  assert.deepEqual(lista.cuerpo.pedidos[0].items[0].bs[0].imgs, []);
+  assert.equal((await json(await llamar(store, '/api/cotizaciones/' + cot.cuerpo.numero, { token: dueno }))).cuerpo.estado, 'convertida');
+  const detalle = await json(await llamar(store, '/api/pedidos/1330', { token: dueno }));
+  assert.equal(detalle.status, 200);
+  assert.equal(detalle.cuerpo.imagenesCargadas, true);
+  assert.equal(detalle.cuerpo.items[0].bs[0].imgs[0], 'data:image/jpeg;base64,abc');
+  const liviano = {
+    ...detalle.cuerpo,
+    imagenesCargadas: false,
+    mockups: [],
+    items: detalle.cuerpo.items.map(item => ({ ...item, bs: item.bs.map(bordado => ({ ...bordado, imgs: [] })) })),
+    notas: 'solo el estado',
+    estado: 'En taller',
+  };
+  const tocado = await json(await llamar(store, '/api/pedidos', { method: 'PUT', token: dueno, body: liviano }));
+  assert.equal(tocado.status, 200);
+  assert.equal(tocado.cuerpo.estado, 'En taller');
+  assert.equal(tocado.cuerpo.notas, 'solo el estado');
+  assert.equal(tocado.cuerpo.mockups[0], 'data:image/jpeg;base64,mock');
+  assert.equal(tocado.cuerpo.items[0].bs[0].imgs[0], 'data:image/jpeg;base64,abc');
+  const mismo = await json(await llamar(store, '/api/pedidos', {
+    method: 'PUT', token: dueno, body: { ...detalle.cuerpo, imagenesCargadas: true, notas: 'con fotos' },
+  }));
+  assert.equal(mismo.status, 200);
+  assert.equal(mismo.cuerpo.notas, 'con fotos');
+  assert.equal(mismo.cuerpo.cotizacion, cot.cuerpo.numero);
+});
+
 test('el SQL deja la base cerrada para anon y authenticated', async () => {
   const sql = await readFile(new URL('../supabase/migrations/20261203220000_esquema_cgc.sql', import.meta.url), 'utf8');
   for (const tabla of ['clientes', 'cotizaciones', 'cotizacion_prendas', 'cotizacion_lineas', 'pedidos', 'pedido_prendas', 'pedido_bordados', 'gastos', 'costos_fijos', 'zonas', 'configuracion', 'secuencias']) {
@@ -253,4 +304,14 @@ test('el SQL deja la base cerrada para anon y authenticated', async () => {
   assert.doesNotMatch(nueva, /drop table|drop column|delete from/i);
   const publicados = await Promise.all(['index.html', 'cotizaciones.js', 'cgc-api.js'].map(archivo => readFile(new URL(`../${archivo}`, import.meta.url), 'utf8')));
   for (const fuente of publicados) assert.doesNotMatch(fuente, /zendo|sb_secret|service_role/i);
+  const pagina = publicados[0];
+  assert.doesNotMatch(pagina, /setInterval\(\(\)=>\{if\(document\.visibilityState==='visible'\)refrescarNube\(\)\},4000\)/);
+  assert.match(pagina, /visibilitychange/);
+  assert.match(pagina, /usarLista\('entregados',20\)/);
+  assert.match(pagina, /imagenesCargadas:true/);
+  const almacen = await readFile(new URL('../functions/lib/store-supabase.mjs', import.meta.url), 'utf8');
+  assert.match(almacen, /selectPedido\(completo, false\)/);
+  assert.match(almacen, /exigirCotizacionLibre/);
+  assert.match(almacen, /conservarImagenes/);
+  assert.match(almacen, /deshacerPedidoNuevo/);
 });
