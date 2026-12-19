@@ -3,11 +3,11 @@ import { centavosAPesos, hoyTucuman, pesosACentavos } from './dinero.mjs';
 
 const DIAS_ARCHIVO = 14;
 
-const COLUMNAS_NUEVAS = ['medio_pago', 'medio_pago_final', 'publicacion_marketplace', 'whatsapp', 'mail'];
+const COLUMNAS_NUEVAS = ['medio_pago', 'medio_pago_final', 'publicacion_marketplace', 'anuncio', 'whatsapp', 'mail'];
 
 function selectPedido(completo, conImagenes = true) {
   const cliente = completo ? 'nombre, telefono, whatsapp, mail' : 'nombre, telefono';
-  const extras = completo ? 'medio_pago, medio_pago_final, publicacion_marketplace,' : '';
+  const extras = completo ? 'medio_pago, medio_pago_final, publicacion_marketplace, anuncio,' : '';
   const mockups = conImagenes ? 'mockups,' : '';
   const imagenes = conImagenes ? ', imagenes' : '';
   return `
@@ -152,6 +152,7 @@ function pedidoUi(fila, conImagenes = true) {
     medioPago: fila.medio_pago || '',
     medioPagoFinal: fila.medio_pago_final || '',
     publicacion: fila.publicacion_marketplace || '',
+    anuncio: fila.anuncio || '',
   };
 }
 
@@ -432,6 +433,7 @@ export function createSupabaseStore({ url, serviceRoleKey }) {
         medio_pago: pedido.medioPago || '',
         medio_pago_final: pedido.medioPagoFinal || '',
         publicacion_marketplace: pedido.publicacion || '',
+        anuncio: pedido.anuncio || '',
       };
       let interno = pedido.id ? await idPedido(pedido.id) : null;
       const conservarImagenes = Boolean(interno) && pedido.imagenesCargadas === false;
