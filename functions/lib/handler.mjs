@@ -196,6 +196,8 @@ function validarPedido(cuerpo) {
   const canal = texto(cuerpo.canal, 40).trim() || 'Presencial';
   const publicacion = texto(cuerpo.publicacion, 200).trim();
   if (canal === 'Marketplace' && !publicacion) fallar('Indicá qué publicación de Marketplace.');
+  const anuncio = texto(cuerpo.anuncio, 200).trim();
+  const canalConAnuncio = canal === 'WhatsApp' || canal === 'Instagram' || canal === 'Fan page' || canal === 'Facebook';
   const estado = ESTADOS.has(cuerpo.estado) ? cuerpo.estado : 'Pendiente';
   const id = cuerpo.id == null || cuerpo.id === '' ? null : Math.trunc(Number(cuerpo.id));
   if (id != null && (!Number.isInteger(id) || id < 1)) fallar('El número de pedido no es válido.');
@@ -208,6 +210,7 @@ function validarPedido(cuerpo) {
     tel: texto(cuerpo.tel, 40).trim(),
     canal,
     publicacion: canal === 'Marketplace' ? publicacion : '',
+    anuncio: canalConAnuncio ? anuncio : '',
     medioPago: medioPago(cuerpo.medioPago),
     medioPagoFinal: medioPago(cuerpo.medioPagoFinal),
     est: texto(cuerpo.est, 40).trim(),

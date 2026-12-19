@@ -206,6 +206,7 @@ small{color:var(--mu)}
 <div><label>Teléfono / WhatsApp</label><input id="tel"></div>
 <div><label>Canal</label><select id="canal"><option>Presencial</option><option>WhatsApp</option><option>Instagram</option><option>Fan page</option><option>Cliente frecuente</option><option>Recomendación</option><option>Marketplace</option></select></div>
 <div id="mktW" hidden><label for="mktPub">¿Qué publicación de Marketplace?</label><input id="mktPub" maxlength="200" placeholder="Ej. Remera del catálogo, publicación de gorras…"></div>
+<div id="anuncioW" hidden><label for="anuncio">¿De qué anuncio viene?</label><input id="anuncio" maxlength="200" placeholder="Opcional. Ej. anuncio de remeras, o escribilo a mano"></div>
 <div><label>Estacionalidad</label><select id="est"><option value="">—</option><option>Tendencia nueva</option><option>Evento</option><option>Ciclo laboral</option><option>Por época del año</option><option>Comercial</option><option>Festividad</option><option>Mascota</option></select></div>
 <div id="rubW" style="display:none"><label>Rubro (ciclo laboral)</label><input id="rub" list="rubL" placeholder="Ej: Gastronomía, Construcción…"><datalist id="rubL"></datalist></div>
 <div><label>Fecha de primer contacto</label><input type="date" id="fcon"></div>
@@ -473,8 +474,9 @@ function totals(){
  $('tTot').textContent=$$(t);$('tSal').textContent=$$(Math.max(0,t-a));
 }
 $('sena').oninput=totals;$('matriz').oninput=totals;$('pago').onchange=totals;$('abonado').oninput=()=>{$('pago').value='parcial';const t=total(items)+Math.round(+$('matriz').value||0),a=Math.max(Math.round(+$('abonado').value||0),Math.round(+$('sena').value||0));$('tTot').textContent=$$(t);$('tSal').textContent=$$(Math.max(0,t-a))};
-function mostrarMarketplace(){$('mktW').hidden=$('canal').value!=='Marketplace'}
-$('canal').addEventListener('change',()=>{mostrarMarketplace();if($('canal').value==='Marketplace')$('mktPub').focus()});
+const canalConAnuncio=c=>c==='WhatsApp'||c==='Instagram'||c==='Fan page'||c==='Facebook';
+function mostrarMarketplace(){$('mktW').hidden=$('canal').value!=='Marketplace';$('anuncioW').hidden=!canalConAnuncio($('canal').value)}
+$('canal').addEventListener('change',()=>{mostrarMarketplace();if($('canal').value==='Marketplace')$('mktPub').focus();else if(!$('anuncioW').hidden)$('anuncio').focus()});
 $('items').addEventListener('input',e=>{const g=e.target.dataset;if(g.k===undefined)return;
  const it=items[g.i],o=g.g!==undefined?it.grilla[g.g]:g.j!==undefined?it.bs[g.j]:it;o[g.k]=e.target.value;
  if(g.k==='colorModo'){renderItems();return}
@@ -506,7 +508,7 @@ function rubVis(){$('rubW').style.display=$('est').value==='Ciclo laboral'?'':'n
 $('est').addEventListener('change',rubVis);
 function limpiar(){
  editId=null;cotizacionVinculo=null;items=[newItem()];mocks=[];renderMock();subT('ped');
- ['cli','tel','fcon','ent','fsena','notas','matriz','cotN','mktPub'].forEach(i=>$(i).value='');
+ ['cli','tel','fcon','ent','fsena','notas','matriz','cotN','mktPub','anuncio'].forEach(i=>$(i).value='');
  $('canal').selectedIndex=0;mostrarMarketplace();$('est').selectedIndex=0;$('rub').value='';rubVis();$('sena').value=0;$('costo').value=0;$('medio').value='';$('pago').value='pendiente';$('abonado').value=0;$('cotFillMsg').textContent='';
  $('save').textContent='Guardar pedido';renderItems();
 }
@@ -544,7 +546,7 @@ $('save').onclick=async()=>{
  const pago=$('pago').value;
  const p={id:editId||null,
   fecha:old?old.fecha:new Date().toLocaleDateString('en-CA'),
-  cliente:$('cli').value.trim(),tel:$('tel').value.trim(),canal:$('canal').value,publicacion:$('canal').value==='Marketplace'?$('mktPub').value.trim():'',est:$('est').value,rubro:$('est').value==='Ciclo laboral'?$('rub').value.trim():'',
+  cliente:$('cli').value.trim(),tel:$('tel').value.trim(),canal:$('canal').value,publicacion:$('canal').value==='Marketplace'?$('mktPub').value.trim():'',anuncio:canalConAnuncio($('canal').value)?$('anuncio').value.trim():'',est:$('est').value,rubro:$('est').value==='Ciclo laboral'?$('rub').value.trim():'',
   mockups:[...mocks],contacto:$('fcon').value,entrega:$('ent').value,fsena:$('fsena').value,items:JSON.parse(JSON.stringify(items)),
   matriz:Math.round(+$('matriz').value||0),sena:Math.round(+$('sena').value||0),medioPago:$('medio').value,medioPagoFinal:old?.medioPagoFinal||'',costo:esDueno()?Math.round(+$('costo').value||0):(old?.costo||0),notas:$('notas').value,
   estado:old?old.estado:'Pendiente',pago,abonado:Math.round(+$('abonado').value||0),cobrado:pago==='pagado',cotizacion:cotizacionVinculo||old?.cotizacion||null,imagenesCargadas:true,
@@ -612,6 +614,7 @@ function mediosDe(p){
  if(p.medioPago)partes.push('Seña: '+medioTxt(p.medioPago));
  if(p.medioPagoFinal)partes.push('Final: '+medioTxt(p.medioPagoFinal));
  if(p.canal==='Marketplace'&&p.publicacion)partes.push(esc(p.publicacion));
+ if(p.anuncio)partes.push(esc(p.anuncio));
  return partes.join('<br>')||'—';
 }
 function botonesPedido(p){
@@ -690,7 +693,7 @@ async function clickPedido(e){
   let completo=p;
   try{completo=await pedidoConImagenes(p)}catch(err){errorNube(err);return}
   editId=completo.id;cotizacionVinculo=completo.cotizacion||null;items=JSON.parse(JSON.stringify(completo.items||[])).map(norm);mocks=[...(completo.mockups||[])];renderMock();subT('ped');
-  $('cli').value=completo.cliente;$('tel').value=completo.tel;$('canal').value=completo.canal||'Presencial';$('mktPub').value=completo.publicacion||'';mostrarMarketplace();$('est').value=completo.est;$('rub').value=completo.rubro||'';rubVis();
+  $('cli').value=completo.cliente;$('tel').value=completo.tel;$('canal').value=completo.canal||'Presencial';$('mktPub').value=completo.publicacion||'';$('anuncio').value=completo.anuncio||'';mostrarMarketplace();$('est').value=completo.est;$('rub').value=completo.rubro||'';rubVis();
   $('fcon').value=completo.contacto||'';$('ent').value=completo.entrega;$('fsena').value=completo.fsena||'';
   $('matriz').value=completo.matriz||'';$('sena').value=completo.sena;$('medio').value=completo.medioPago||'';$('costo').value=esDueno()?(completo.costo||0):'';$('notas').value=completo.notas;
   $('pago').value=completo.pago||'pendiente';$('abonado').value=abonadoDe(completo);$('cotN').value=completo.cotizacion||'';
@@ -771,7 +774,7 @@ async function jpgComprobante(p,t,modo){
   T(p.entrega?fdt(p.entrega):'A definir',M,350,70,900,CC.ink);
   if(neg){T('Estado',W-M-380,274,28,700,CC.ink);T(p.estado||'-',W-M-380,340,46,900,CC.ink)}
   else if(tai){T('Prendas en total',W-M-380,274,28,700,CC.ink);T(String(p.items.reduce((s,it)=>s+(+it.cant||0),0)),W-M-380,340,56,900,CC.ink)}
-  else{setF(500,25);wrapL('Dependiendo de la demanda, puede demorar 48 hs más.',25,500,360).forEach((l,i)=>T(l,W-M-360,296+i*34,25,500,CC.ink))}
+  else{setF(500,22);wrapL('Puede tener un retraso de 48 horas hábiles desde la fecha de entrega del pedido.',22,500,400).forEach((l,i)=>T(l,W-M-400,286+i*30,22,500,CC.ink))}
   y=380;
 
   if(!neg&&!tai){
@@ -807,20 +810,23 @@ async function jpgComprobante(p,t,modo){
     it.bs.forEach((b,j)=>{
      y+=22;wrapL(`Ubicación ${j+1}: ${nombreZona(b)} - ${b.cat} - ${b.ancho||'-'} x ${b.alto||'-'} cm`,31,900,W-M-(M+44)).forEach((l,k)=>{y+=40;if(k===0)R(M+12,y-22,20,20,CC.or);T(l,M+44,y,31,900,CC.bl)});
      P('Colores / hilos: '+(b.hilos||'-'),M+44,28,700,CC.ink);
-     if(neg)P('Precio unit.: '+$$(b.precio),M+44,27,400,CC.ink);
+    if(neg||tai)P('Precio unit.: '+$$(b.precio),M+44,27,400,CC.ink);
      if(b.nota)P('Obs.: '+b.nota,M+44,27,400,CC.ink);
      if((b.imgs||[]).length)imgRow(b.imgs)});
-    if(neg){y+=10;P('Subtotal prenda: '+$$(sub_(it)),M+12,30,900,CC.bl)}y+=6});
+    if(neg||tai){y+=10;P('Subtotal prenda: '+$$(sub_(it)),M+12,30,900,CC.bl)}y+=6});
    if((p.mockups||[]).length){bar('Mockup');y+=6;imgRow(p.mockups)}
    if(p.notas){bar('Notas generales');P(p.notas,M+12,29,400,CC.ink)}
-   if(neg){y+=44;const h=150,cw3=CW/3;
+   if(neg||tai){y+=44;const h=150,cw3=CW/3;
    R(M,y,CW,h,CC.tn);R(M+2*cw3,y,cw3,h,CC.or);
    [['Total',$$(p.total),CC.bl],['Abonado'+(p.fsena?' - '+fdt(p.fsena):''),$$(abonadoDe(p)),CC.bl],['Saldo',$$(saldo(p)),CC.ink]].forEach((c,k)=>{
     T(c[0],M+k*cw3+28,y+52,25,700,k===2?CC.ink:CC.gr);T(c[1],M+k*cw3+28,y+118,50,900,c[2])});y+=h;
-   y+=14;grid([['Precio de matriz',$$(p.matriz||0)],['Costo de la prenda para bordar',$$(p.costo||0)]],2)}
+   y+=14;const pagoTxt=(PAGOS.find(x=>x[0]===p.pago)||['',p.pago||'—'])[1];
+   const fin=[['Seña',$$(p.sena||0)],['Estado de pago',pagoTxt],['Medio de pago de la seña',p.medioPago?medioTxt(p.medioPago):'—'],['Medio del cobro final',p.medioPagoFinal?medioTxt(p.medioPagoFinal):'—'],['Precio de matriz',$$(p.matriz||0)]];
+   if(p.costo!=null)fin.push(['Costo de la prenda para bordar',$$(p.costo)]);
+   grid(fin,2)}
   }
   y+=56;R(M,y,CW,2,CC.ln);y+=44;
-  T(neg?'Uso interno - datos privados, no enviar al cliente':tai?'Ficha para el taller - sin precios ni datos de contacto':'Comprobante de pedido - No válido como factura',M,y,22,400,CC.gr);
+  T(neg?'Uso interno - datos privados, no enviar al cliente':tai?'Ficha para el taller - sin datos de contacto':'Comprobante de pedido - No válido como factura',M,y,22,400,CC.gr);
   T('Emitido el '+new Date().toLocaleDateString('es-AR'),W-M,y,22,400,CC.gr,'right');
   return y+44};
 
