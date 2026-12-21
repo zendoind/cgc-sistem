@@ -1,11 +1,3 @@
 name = "cgc-sistem"
 compatibility_date = "2025-12-01"
 pages_build_output_dir = "public"
-
-# Binding de Pages Functions: env.DB
-# El database_id real se completa en la Etapa 3, al crear la base en la cuenta.
-[[d1_databases]]
-binding = "DB"
-database_name = "cgc-bordados"
-database_id = "00000000-0000-0000-0000-000000000000"
-migrations_dir = "migrations"
