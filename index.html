@@ -1018,8 +1018,8 @@ function renderFinExtra(rows){
  const fijos=$('fm').value===''?Object.entries(COSTOS).filter(([k])=>k.startsWith($('fy').value+'-')).flatMap(([,v])=>v): (COSTOS[clave]||[]);
  const fijosTot=cTot(fijos).t;
  $('fExtra').innerHTML=[['Facturado',facturado],['Gastos del período',sumaGastos],['Margen real',facturado-costoPrendas-sumaGastos-fijosTot]].map(k=>`<div class="kpi${k[0]==='Margen real'&&k[1]<0?' neg':''}"><small>${k[0]}</small><b>${$$(k[1])}</b></div>`).join('');
- const alertas=[...cobrar.map(p=>`Pedido N° ${p.id} de ${p.cliente} entregado con saldo ${$$(saldo(p))}.`),...cotis.filter(c=>c.estado==='emitida'&&c.fecha&&sumaDias(c.fecha,5)<hoy).map(c=>`Cotización N° ${c.numero} de ${c.cliente||'sin cliente'} venció.`)];
- $('fAlertas').innerHTML=alertas.length?alertas.map(a=>`<div class="alert">${esc(a)}</div>`).join(''):'<p class="pok">Sin cuentas por cobrar ni cotizaciones vencidas en este período.</p>';
+ const alertas=cobrar.map(p=>`Pedido N° ${p.id} de ${p.cliente} entregado con saldo ${$$(saldo(p))}.`);
+ $('fAlertas').innerHTML=alertas.length?alertas.map(a=>`<div class="alert">${esc(a)}</div>`).join(''):'<p class="pok">Sin cuentas por cobrar en este período.</p>';
 }
 $('fy').onchange=$('fm').onchange=()=>{resetPaginasFin();renderFin()};
 ['fdesde','fhasta','fcli','fsrv'].forEach(id=>$(id).addEventListener('input',()=>{resetPaginasFin();renderFin()}));
@@ -1165,11 +1165,6 @@ function renderPanel(){
   if(cov<esp)A.push(['','Cobertura de costos fijos baja: la ganancia bruta cubre el '+cov+'%'+(mesAct?' y a esta altura del mes debería ir en '+esp+'%':' y el mes ya terminó')+'. Faltan '+$$(Math.max(0,cf.t-bruta))+'.'])}
  atr.slice(0,5).forEach(r=>A.push(['','Pedido N° '+r.p.id+' ('+esc(r.p.cliente)+') atrasado '+r.d+(r.d===1?' día':' días')+'. Entrega prevista: '+fd(r.p.entrega)+'.']));
  if(atr.length>5)A.push(['','Y '+(atr.length-5)+' pedidos más atrasados (ver la tabla de abajo).']);
- bajos.sort((a,b)=>a.mp-b.mp).slice(0,5).forEach(r=>A.push(['','Pedido N° '+r.p.id+' ('+esc(r.p.cliente)+') con poco margen: '+f1(r.mp)+' (mínimo '+mm+'%).']));
- if(bajos.length>5)A.push(['','Y '+(bajos.length-5)+' pedidos más con poco margen (ver la tabla de abajo).']);
- if(sinC.length)A.push(['w',sinC.length+(sinC.length===1?' pedido sin costo cargado':' pedidos sin costo cargado')+' (N° '+sinC.slice(0,8).map(r=>r.p.id).join(', ')+(sinC.length>8?'…':'')+'): su margen no es confiable.']);
- pedidos.filter(p=>p.estado==='Entregado'&&saldo(p)>0).slice(0,8).forEach(p=>A.push(['','Pedido N° '+p.id+' ('+esc(p.cliente)+') entregado con saldo '+$$(saldo(p))+'.']));
- (cotizacionesNube||[]).filter(c=>c.estado==='emitida'&&c.fecha&&sumaDias(c.fecha,5)<hoy).forEach(c=>A.push(['w','Cotización N° '+c.numero+' de '+(esc(c.cliente)||'sin cliente')+' venció (valía 5 días).']));
  $('pAl').innerHTML=A.length?A.map(a=>`<div class="alert ${a[0]}">${a[1]}</div>`).join(''):'<p class="pok">Sin alertas ✓</p>';
 
  /* indicadores */
