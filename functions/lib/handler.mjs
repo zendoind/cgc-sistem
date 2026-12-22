@@ -188,7 +188,7 @@ function validarPedido(cuerpo) {
   if (limpios.some(item => !item.bs.length)) fallar('Cada prenda necesita al menos una ubicación de bordado.');
   const matriz = pesosEnteros(cuerpo.matriz);
   const total = matriz + limpios.reduce((suma, item) => suma + item.cant * item.bs.reduce((parcial, bordado) => parcial + bordado.precio, 0), 0);
-  const pago = PAGOS.has(cuerpo.pago) ? cuerpo.pago : 'pendiente';
+  let pago = PAGOS.has(cuerpo.pago) ? cuerpo.pago : 'pendiente';
   const sena = pesosEnteros(cuerpo.sena);
   let abonado = pesosEnteros(cuerpo.abonado);
   if (pago === 'pagado') abonado = total;
@@ -199,6 +199,10 @@ function validarPedido(cuerpo) {
   const anuncio = texto(cuerpo.anuncio, 200).trim();
   const canalConAnuncio = canal === 'WhatsApp' || canal === 'Instagram' || canal === 'Fan page' || canal === 'Facebook';
   const estado = ESTADOS.has(cuerpo.estado) ? cuerpo.estado : 'Pendiente';
+  if (estado === 'Entregado') {
+    pago = 'pagado';
+    abonado = total;
+  }
   const id = cuerpo.id == null || cuerpo.id === '' ? null : Math.trunc(Number(cuerpo.id));
   if (id != null && (!Number.isInteger(id) || id < 1)) fallar('El número de pedido no es válido.');
   const cotizacion = cuerpo.cotizacion == null || cuerpo.cotizacion === '' ? null : Math.trunc(Number(cuerpo.cotizacion));

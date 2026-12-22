@@ -136,14 +136,17 @@ test('cotizaciones, pedidos, historial y finanzas quedan en la nube según el ro
     method: 'PUT', token: empleado, body: { ...pedido.cuerpo, estado: 'Entregado', pago: 'pendiente', abonado: 0 },
   }));
   assert.equal(entregado.cuerpo.estado, 'Entregado');
-  assert.equal(entregado.cuerpo.pago, 'pendiente');
+  assert.equal(entregado.cuerpo.pago, 'pagado');
+  assert.equal(entregado.cuerpo.abonado, 23000);
+  assert.equal(entregado.cuerpo.saldo, 0);
   assert.ok(entregado.cuerpo.fentregado);
 
   const vistaEmpleado = await json(await llamar(store, '/api/datos', { token: empleado }));
   assert.equal(vistaEmpleado.cuerpo.pedidos.length, 1);
   assert.equal(vistaEmpleado.cuerpo.pedidos[0].estado, 'Entregado');
   assert.equal(vistaEmpleado.cuerpo.pedidos[0].total, 23000);
-  assert.equal(vistaEmpleado.cuerpo.pedidos[0].saldo, 18000);
+  assert.equal(vistaEmpleado.cuerpo.pedidos[0].saldo, 0);
+  assert.equal(vistaEmpleado.cuerpo.pedidos[0].pago, 'pagado');
   assert.equal(vistaEmpleado.cuerpo.gastos, undefined);
   assert.equal(vistaEmpleado.cuerpo.costos, undefined);
   const clavesEmpleado = new Set();

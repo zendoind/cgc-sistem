@@ -552,6 +552,7 @@ $('save').onclick=async()=>{
   estado:old?old.estado:'Pendiente',pago,abonado:Math.round(+$('abonado').value||0),cobrado:pago==='pagado',cotizacion:cotizacionVinculo||old?.cotizacion||null,imagenesCargadas:true,
   puntadas:old?old.puntadas||0:0,fentregado:old?.fentregado||'',fcanc:old?.fcanc||'',motivo:old?.motivo||'',prev:old?.prev||''};
  p.total=total(p.items)+p.matriz;
+ if(p.estado==='Entregado'){p.abonado=p.total;p.pago='pagado';p.cobrado=true}
  if(old)Object.assign(old,p);else pedidos.push(p);
  try{await save('pedidos_bordados');const guardado=pedidos.find(x=>x===p)||p;
   limpiar();show(guardado.estado==='Entregado'?'entregados':'lista');
@@ -675,12 +676,12 @@ async function cambioPedido(e){
    const cobro=await pedirCobro(saldo(p));
    const actual=pedidos.find(x=>String(x.id)===String(id))||p;
    if(!cobro){e.target.value=actual.estado;e.target.dataset.st=actual.estado;return}
-   actual.abonado=Math.min(actual.total||0,abonadoDe(actual)+cobro.monto);
+   actual.abonado=actual.total||0;
    actual.medioPagoFinal=cobro.medio;
    actual.estado='Entregado';
    if(!actual.fentregado)actual.fentregado=PHoy();
-   actual.pago=actual.abonado>=(actual.total||0)?'pagado':(actual.abonado>0?(actual.sena&&actual.abonado<=actual.sena?'sena':'parcial'):'pendiente');
-   actual.cobrado=actual.pago==='pagado';
+   actual.pago='pagado';
+   actual.cobrado=true;
   }else{p.estado=nuevo;if(p.estado==='Entregado'){if(!p.fentregado)p.fentregado=PHoy()}else{p.fentregado='';p.medioPagoFinal=''}}
  }
  if(e.target.dataset.pago!==undefined){p.pago=e.target.value;if(p.pago==='pagado')p.abonado=p.total||0;if(p.pago==='pendiente')p.abonado=p.sena||0;if(p.pago==='sena')p.abonado=Math.max(p.sena||0,p.abonado||0);p.cobrado=p.pago==='pagado'}
