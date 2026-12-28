@@ -1,6 +1,9 @@
 import { centavosAPesos, hoyTucuman, pesosACentavos } from './dinero.mjs';
 
 const DIAS_ARCHIVO = 14;
+const TAMANO_IN = 80;
+const LIMITE_JSON_FOTOS = 900_000;
+const REINTENTOS_D1 = 2;
 
 function fallar(mensaje, status = 500) {
   const error = new Error(mensaje);
@@ -8,10 +11,59 @@ function fallar(mensaje, status = 500) {
   throw error;
 }
 
+function detalleError(error) {
+  return error?.message || String(error);
+}
+
+function esTransitorio(error) {
+  return /Network connection lost|network connection|SQLITE_BUSY|database is locked|D1_ERROR: Network|overloaded|timed out|timeout/i.test(detalleError(error));
+}
+
+function esDemasiadoGrande(error) {
+  return /too big|SQLITE_TOOBIG|string or blob too big|statement too long|payload too large|too large/i.test(detalleError(error));
+}
+
 function traducir(error, accion) {
-  const detalle = error?.message || String(error);
+  const detalle = detalleError(error);
   console.error(accion, detalle);
+  if (esDemasiadoGrande(error)) {
+    fallar('Las fotos del pedido son demasiado pesadas para guardarlas. Sacá alguna imagen e intentá de nuevo.', 413);
+  }
   fallar(`No se pudo ${accion}: ${detalle}`);
+}
+
+function esperar(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+async function conReintento(ejecutar, reintentar) {
+  let ultimo;
+  const tope = reintentar ? REINTENTOS_D1 : 0;
+  for (let intento = 0; intento <= tope; intento += 1) {
+    try {
+      return await ejecutar();
+    } catch (error) {
+      ultimo = error;
+      if (!reintentar || !esTransitorio(error) || intento === tope) throw error;
+      await esperar(40 * (intento + 1));
+    }
+  }
+  throw ultimo;
+}
+
+function exigirFotosLivianas(texto, donde) {
+  if (String(texto || '').length > LIMITE_JSON_FOTOS) {
+    fallar(`Las fotos de ${donde} son demasiado pesadas para guardarlas. Sacá alguna imagen e intentá de nuevo.`, 413);
+  }
+}
+
+function exigirFotosPedido(items, mockups) {
+  exigirFotosLivianas(JSON.stringify(mockups ?? []), 'los mockups');
+  for (const item of items || []) {
+    for (const bordado of item.bs || []) {
+      exigirFotosLivianas(JSON.stringify(bordado.imgs ?? []), 'un bordado');
+    }
+  }
 }
 
 function jsonParse(valor, fallback) {
@@ -160,7 +212,10 @@ export function createD1Store(db) {
 
   async function all(sql, params, accion) {
     try {
-      const resultado = await db.prepare(sql).bind(...params).all();
+      const resultado = await conReintento(
+        () => db.prepare(sql).bind(...params).all(),
+        true,
+      );
       return resultado.results || [];
     } catch (error) {
       traducir(error, accion);
@@ -168,8 +223,12 @@ export function createD1Store(db) {
   }
 
   async function first(sql, params, accion) {
+    const lectura = /^\s*SELECT\b/i.test(sql);
     try {
-      return await db.prepare(sql).bind(...params).first();
+      return await conReintento(
+        () => db.prepare(sql).bind(...params).first(),
+        lectura,
+      );
     } catch (error) {
       traducir(error, accion);
     }
@@ -178,6 +237,36 @@ export function createD1Store(db) {
   async function run(sql, params, accion) {
     try {
       return await db.prepare(sql).bind(...params).run();
+    } catch (error) {
+      traducir(error, accion);
+    }
+  }
+
+  async function allPorIds(sqlAntesDelIn, ids, accion) {
+    const unicos = [...new Set((ids || []).filter(id => id != null))];
+    if (!unicos.length) return [];
+    const filas = [];
+    for (let i = 0; i < unicos.length; i += TAMANO_IN) {
+      const trozo = unicos.slice(i, i + TAMANO_IN);
+      filas.push(...await all(
+        `${sqlAntesDelIn} IN (${trozo.map(() => '?').join(',')})`,
+        trozo,
+        accion,
+      ));
+    }
+    return filas;
+  }
+
+  async function batch(armar, accion) {
+    try {
+      return await conReintento(async () => {
+        const statements = armar();
+        if (!statements.length) return [];
+        if (typeof db.batch === 'function') return db.batch(statements);
+        const resultados = [];
+        for (const stmt of statements) resultados.push(await stmt.run());
+        return resultados;
+      }, true);
     } catch (error) {
       traducir(error, accion);
     }
@@ -287,51 +376,123 @@ export function createD1Store(db) {
     await run('DELETE FROM pedidos WHERE id = ?', [id], 'deshacer el pedido');
   }
 
-  async function guardarPrendasPedido(pedidoId, items) {
-    await run('DELETE FROM pedido_prendas WHERE pedido_id = ?', [pedidoId], 'actualizar las prendas del pedido');
+  function sentenciasPrendasPedido(pedidoId, items) {
+    const statements = [
+      db.prepare('DELETE FROM pedido_prendas WHERE pedido_id = ?').bind(pedidoId),
+    ];
     for (const [orden, item] of items.entries()) {
-      const prenda = await first(
+      statements.push(db.prepare(
+        `INSERT INTO pedido_prendas (
+          pedido_id, orden, prenda, prenda_otra, marca, color, color_modo,
+          tipo_servicio, cantidad, nota, grilla
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).bind(
+        pedidoId,
+        orden,
+        item.prenda,
+        item.prendaOtra || '',
+        item.marca || '',
+        item.color || '',
+        item.colorModo || 'A elección',
+        item.tipoServicio || 'tercero',
+        item.cant,
+        item.nota || '',
+        jsonTexto(item.grilla, []),
+      ));
+      for (const [indice, bordado] of (item.bs || []).entries()) {
+        statements.push(db.prepare(
+          `INSERT INTO pedido_bordados (
+            prenda_id, orden, zona, zona_otra, categoria, ancho_cm, alto_cm,
+            hilos, precio_centavos, nota, imagenes
+          )
+          SELECT id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+            FROM pedido_prendas
+           WHERE pedido_id = ? AND orden = ?`,
+        ).bind(
+          indice,
+          bordado.zona,
+          bordado.zonaOtra || '',
+          bordado.cat || 'Catálogo',
+          medida(bordado.ancho),
+          medida(bordado.alto),
+          bordado.hilos || '',
+          pesosACentavos(bordado.precio),
+          bordado.nota || '',
+          jsonTexto(bordado.imgs, []),
+          pedidoId,
+          orden,
+        ));
+      }
+    }
+    return statements;
+  }
+
+  async function respaldarPrendasPedido(pedidoId) {
+    const prendas = await all(
+      `SELECT id, orden, prenda, prenda_otra, marca, color, color_modo,
+              tipo_servicio, cantidad, nota, grilla
+         FROM pedido_prendas WHERE pedido_id = ? ORDER BY orden`,
+      [pedidoId],
+      'respaldar las prendas del pedido',
+    );
+    const bordados = await allPorIds(
+      `SELECT prenda_id, orden, zona, zona_otra, categoria, ancho_cm, alto_cm,
+              hilos, precio_centavos, nota, imagenes
+         FROM pedido_bordados WHERE prenda_id`,
+      prendas.map(prenda => prenda.id),
+      'respaldar los bordados',
+    );
+    const porPrenda = agrupar(bordados, 'prenda_id');
+    return prendas.map(prenda => ({ ...prenda, bordados: porPrenda.get(prenda.id) || [] }));
+  }
+
+  async function restaurarPrendasPedido(pedidoId, respaldo) {
+    await run('DELETE FROM pedido_prendas WHERE pedido_id = ?', [pedidoId], 'restaurar las prendas del pedido');
+    for (const prenda of respaldo) {
+      const creada = await first(
         `INSERT INTO pedido_prendas (
           pedido_id, orden, prenda, prenda_otra, marca, color, color_modo,
           tipo_servicio, cantidad, nota, grilla
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
         [
-          pedidoId,
-          orden,
-          item.prenda,
-          item.prendaOtra || '',
-          item.marca || '',
-          item.color || '',
-          item.colorModo || 'A elección',
-          item.tipoServicio || 'tercero',
-          item.cant,
-          item.nota || '',
-          jsonTexto(item.grilla, []),
+          pedidoId, prenda.orden, prenda.prenda, prenda.prenda_otra, prenda.marca, prenda.color,
+          prenda.color_modo, prenda.tipo_servicio, prenda.cantidad, prenda.nota, prenda.grilla,
         ],
-        'guardar una prenda del pedido',
+        'restaurar una prenda del pedido',
       );
-      for (const [indice, bordado] of (item.bs || []).entries()) {
+      for (const bordado of prenda.bordados) {
         await run(
           `INSERT INTO pedido_bordados (
             prenda_id, orden, zona, zona_otra, categoria, ancho_cm, alto_cm,
             hilos, precio_centavos, nota, imagenes
           ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           [
-            prenda.id,
-            indice,
-            bordado.zona,
-            bordado.zonaOtra || '',
-            bordado.cat || 'Catálogo',
-            medida(bordado.ancho),
-            medida(bordado.alto),
-            bordado.hilos || '',
-            pesosACentavos(bordado.precio),
-            bordado.nota || '',
-            jsonTexto(bordado.imgs, []),
+            creada.id, bordado.orden, bordado.zona, bordado.zona_otra, bordado.categoria,
+            bordado.ancho_cm, bordado.alto_cm, bordado.hilos, bordado.precio_centavos,
+            bordado.nota, bordado.imagenes,
           ],
-          'guardar los bordados',
+          'restaurar los bordados',
         );
       }
+    }
+  }
+
+  async function guardarPrendasPedido(pedidoId, items) {
+    exigirFotosPedido(items, []);
+    if (typeof db.batch === 'function') {
+      await batch(() => sentenciasPrendasPedido(pedidoId, items), 'guardar las prendas y bordados');
+      return;
+    }
+    const respaldo = await respaldarPrendasPedido(pedidoId);
+    try {
+      await batch(() => sentenciasPrendasPedido(pedidoId, items), 'guardar las prendas y bordados');
+    } catch (error) {
+      try {
+        await restaurarPrendasPedido(pedidoId, respaldo);
+      } catch (restaurarError) {
+        console.error('restaurar las prendas del pedido', detalleError(restaurarError));
+      }
+      throw error;
     }
   }
 
@@ -425,23 +586,22 @@ export function createD1Store(db) {
 
   async function armarPedidos(filas, conImagenes) {
     if (!filas.length) return [];
-    const ids = new Set(filas.map(fila => fila.id));
-    const prendas = (await all(
+    const ids = filas.map(fila => fila.id);
+    const prendas = await allPorIds(
       `SELECT id, pedido_id, orden, prenda, prenda_otra, marca, color, color_modo,
               tipo_servicio, cantidad, nota, grilla
-         FROM pedido_prendas`,
-      [],
+         FROM pedido_prendas WHERE pedido_id`,
+      ids,
       'leer las prendas del pedido',
-    )).filter(prenda => ids.has(prenda.pedido_id));
-    const prendaIds = new Set(prendas.map(prenda => prenda.id));
+    );
     const imagenes = conImagenes ? ', imagenes' : '';
-    const bordados = (await all(
+    const bordados = await allPorIds(
       `SELECT prenda_id, orden, zona, zona_otra, categoria, ancho_cm, alto_cm,
               hilos, precio_centavos, nota${imagenes}
-         FROM pedido_bordados`,
-      [],
+         FROM pedido_bordados WHERE prenda_id`,
+      prendas.map(prenda => prenda.id),
       'leer los bordados',
-    )).filter(bordado => prendaIds.has(bordado.prenda_id));
+    );
     const bordadosPorPrenda = agrupar(bordados, 'prenda_id');
     const prendasPorPedido = agrupar(
       prendas.map(prenda => ({
@@ -465,22 +625,21 @@ export function createD1Store(db) {
 
   async function armarCotizaciones(filas) {
     if (!filas.length) return [];
-    const ids = new Set(filas.map(fila => fila.id));
-    const prendas = (await all(
+    const ids = filas.map(fila => fila.id);
+    const prendas = await allPorIds(
       `SELECT id, cotizacion_id, orden, tipo_servicio, prenda, cantidad, color, talle,
               observaciones, seguro_centavos
-         FROM cotizacion_prendas`,
-      [],
+         FROM cotizacion_prendas WHERE cotizacion_id`,
+      ids,
       'leer las prendas de la cotización',
-    )).filter(prenda => ids.has(prenda.cotizacion_id));
-    const prendaIds = new Set(prendas.map(prenda => prenda.id));
-    const lineas = (await all(
+    );
+    const lineas = await allPorIds(
       `SELECT prenda_id, orden, ubicacion, tamano_cm, cantidad, precio_centavos,
               incluye_prenda, descripcion
-         FROM cotizacion_lineas`,
-      [],
+         FROM cotizacion_lineas WHERE prenda_id`,
+      prendas.map(prenda => prenda.id),
       'leer las líneas de la cotización',
-    )).filter(linea => prendaIds.has(linea.prenda_id));
+    );
     const lineasPorPrenda = agrupar(lineas, 'prenda_id');
     const prendasPorCotizacion = agrupar(
       prendas.map(prenda => ({
@@ -610,8 +769,8 @@ export function createD1Store(db) {
         })),
       };
     },
-    async obtenerPedido(numero) {
-      return leerPedido(numero);
+    async obtenerPedido(numero, conImagenes = true) {
+      return leerPedido(numero, conImagenes);
     },
     async guardarPedido(pedido) {
       const cliente = await clienteId(pedido.cliente, pedido.tel || '', '');
@@ -652,6 +811,7 @@ export function createD1Store(db) {
       let interno = pedido.id ? await idPedido(pedido.id) : null;
       // El listado manda imagenesCargadas=false: no hay que reescribir fotos. Si faltan prendas, sí se completan.
       const conservarImagenes = Boolean(interno) && pedido.imagenesCargadas === false;
+      if (!conservarImagenes) exigirFotosPedido(pedido.items, pedido.mockups);
       let creadoAhora = null;
       try {
         if (pedido.id && interno && interno.cotizacion_id && interno.cotizacion_id !== fila.cotizacion_id) {
@@ -743,7 +903,8 @@ export function createD1Store(db) {
         }
         if (!conservarImagenes) await guardarPrendasPedido(interno.id, pedido.items);
         else await completarPrendasSiFaltan(interno.id, pedido.items);
-        return leerPedido(pedido.id, false);
+        // Devolver las fotos evita que el navegador pise el pedido recién guardado con imgs vacías.
+        return leerPedido(pedido.id, true);
       } catch (error) {
         if (creadoAhora) await deshacerPedidoNuevo(creadoAhora, cotizacion?.id || null);
         throw aclararCotizacionDuplicada(error, cotizacion);

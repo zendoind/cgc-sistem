@@ -421,8 +421,8 @@ export function createSupabaseStore({ url, serviceRoleKey }) {
         })),
       };
     },
-    async obtenerPedido(numero) {
-      return leerPedido(numero);
+    async obtenerPedido(numero, conImagenes = true) {
+      return leerPedido(numero, conImagenes);
     },
     async guardarPedido(pedido) {
       const cliente = await clienteId(supabase, pedido.cliente, pedido.tel || '', '');

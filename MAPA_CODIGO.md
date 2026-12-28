@@ -18,18 +18,18 @@ Sitio estático + Pages Function `/api`. El navegador no habla con D1: `cgc-api.
 
 ## `index.html`
 
-- Login y `boot()`: carga `/api/datos`, sube pedidos locales, pinta rol.
-- Formulario `#items` / `$('save')`: crea o edita un pedido (`imagenesCargadas: true`).
+- Login y `boot()`: muestra `Cargando datos…`, carga `/api/datos` una vez y solo vuelve a pedirla si `subirLocales()` subió pedidos o costos.
+- Formulario `#items` / `$('save')`: crea o edita un pedido (`imagenesCargadas: true`). Antes de guardar recomprime fotos (JPEG, lado máx. 1100 px, calidad 0.72) y avisa si el JSON sigue pesado.
 - `#cotFill`: autocompleta el formulario desde una cotización (`lineas` → `bs`).
 - `persistirPedidos()`: PUT de cada pedido sucio. Lo usan cambio de estado/pago, cancelar, reactivar, puntadas e import JSON.
 - `cambioPedido()`: estado, Entregado (pide cobro) y pago.
-- `pedidoConImagenes()`: GET `/api/pedidos/:id` antes de editar o bajar fichas.
+- `pedidoConImagenes()`: GET `/api/pedidos/:id` antes de editar o bajar fichas. El botón Editar muestra `Cargando…`.
 - Finanzas / panel: dueño; el vendedor no recibe costos.
 
 ## Guardar un pedido
 
 1. UI arma el pedido (`items[].bs[]`) y `PUT /api/pedidos`.
-2. `completarCuerpoPedido`: si el pedido ya existe y llegan `items` vacíos o sin bordados, reusa lo guardado, la cotización vinculada o un bordado mínimo. Un pedido **nuevo** sin prendas sigue siendo 400 `El pedido necesita al menos una prenda.`
+2. `completarCuerpoPedido`: si el pedido ya existe y llegan `items` vacíos o sin bordados, reusa lo guardado, la cotización vinculada o un bordado mínimo. Un pedido **nuevo** sin prendas sigue siendo 400 `El pedido necesita al menos una prenda.` Lee el pedido previo **sin fotos**, salvo que haya que reconstruir ítems y el PUT traiga `imagenesCargadas: true`.
 3. `validarPedido`: cliente, 1–30 prendas, cada una con al menos un bordado, Marketplace, totales, Entregado ⇒ pagado.
 4. `store.guardarPedido`: actualiza cabecera. Si `imagenesCargadas === false`, no pisa fotos; si faltaban prendas/bordados, los completa.
 5. Listado `GET /api/datos`: sin imágenes, **con** `items`. El detalle sí trae fotos.
@@ -37,6 +37,8 @@ Sitio estático + Pages Function `/api`. El navegador no habla con D1: `cgc-api.
 ## D1
 
 - `pedidos.numero` es el N° visible; `pedido_prendas.pedido_id` apunta a `pedidos.id`.
+- Al leer un pedido o una cotización, `armarPedidos` / `armarCotizaciones` filtran `WHERE pedido_id IN (...)` y `WHERE prenda_id IN (...)` (tandas de 80). No recorren las fotos de todos los pedidos.
+- Reemplazo de prendas/bordados en `db.batch()` (transacción). Si D1 corta con `Network connection lost`, hay 1–2 reintentos. El JSON de fotos de un bordado o de los mockups no puede pasar ~900 KB.
 - Cotización: `cotizacion_prendas` + `cotizacion_lineas`. Al guardar un pedido con `cotizacion`, pasa a `convertida`.
 - Totales en centavos. UI en pesos.
 
