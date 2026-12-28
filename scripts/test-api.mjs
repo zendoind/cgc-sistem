@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import test from 'node:test';
+import { DatabaseSync } from 'node:sqlite';
 import { handle } from '../functions/lib/handler.mjs';
+import { createD1Store } from '../functions/lib/store-d1.mjs';
 import { createMemoryStore } from '../functions/lib/store-memory.mjs';
 
 const env = {
@@ -414,9 +416,218 @@ test('el SQL deja la base cerrada para anon y authenticated', async () => {
   assert.match(pagina, /visibilitychange/);
   assert.match(pagina, /usarLista\('entregados',20\)/);
   assert.match(pagina, /imagenesCargadas:true/);
+  assert.match(pagina, /Cargando datos/);
+  assert.match(pagina, /Guardando/);
+  assert.match(pagina, /recomprimirPedido/);
+  assert.match(pagina, /subirLocales\(\)/);
+  assert.match(pagina, /if\(subio\)aplicarDatos/);
+  const d1 = await readFile(new URL('../functions/lib/store-d1.mjs', import.meta.url), 'utf8');
+  assert.match(d1, /WHERE pedido_id/);
+  assert.match(d1, /WHERE prenda_id/);
+  assert.match(d1, /WHERE cotizacion_id/);
+  assert.match(d1, /db\.batch/);
   const almacen = await readFile(new URL('../functions/lib/store-supabase.mjs', import.meta.url), 'utf8');
   assert.match(almacen, /selectPedido\(completo, false\)/);
   assert.match(almacen, /exigirCotizacionLibre/);
   assert.match(almacen, /conservarImagenes/);
   assert.match(almacen, /deshacerPedidoNuevo/);
+});
+
+async function crearD1Local() {
+  const sqlite = new DatabaseSync(':memory:');
+  sqlite.exec(await readFile(new URL('../migrations/0001_schema_d1.sql', import.meta.url), 'utf8'));
+  sqlite.exec("INSERT INTO secuencias (nombre, valor) VALUES ('pedido', 1329), ('cotizacion', 4643)");
+  const consultas = [];
+  function sentencia(sql, params = []) {
+    const stmt = sqlite.prepare(sql);
+    const bound = {
+      bind(...nuevos) { return sentencia(sql, nuevos); },
+      async all() {
+        consultas.push({ sql, params });
+        return { results: stmt.all(...params) };
+      },
+      async first() {
+        consultas.push({ sql, params });
+        return stmt.get(...params) ?? null;
+      },
+      async run() {
+        consultas.push({ sql, params });
+        stmt.run(...params);
+        return { success: true };
+      },
+    };
+    return bound;
+  }
+  const db = {
+    consultas,
+    sqlite,
+    prepare(sql) { return sentencia(sql); },
+    async batch(statements) {
+      sqlite.exec('BEGIN');
+      try {
+        const resultados = [];
+        for (const statement of statements) resultados.push(await statement.run());
+        sqlite.exec('COMMIT');
+        return resultados;
+      } catch (error) {
+        sqlite.exec('ROLLBACK');
+        throw error;
+      }
+    },
+  };
+  return { db, store: createD1Store(db) };
+}
+
+function pedidoBase(extra = {}) {
+  return {
+    cliente: 'Taller', tel: '381', canal: 'Presencial', fecha: '2026-12-14',
+    items: [{ prenda: 'Remera', cant: 2, bs: [{ zona: 'Pecho izquierdo', precio: 3000, imgs: ['data:image/jpeg;base64,foto-uno'] }] }],
+    matriz: 1000, sena: 2000, abonado: 2000, pago: 'sena', estado: 'Pendiente',
+    total: 7000, mockups: ['data:image/jpeg;base64,mock-uno'], costo: 500, notas: '', puntadas: 0,
+    imagenesCargadas: true,
+    ...extra,
+  };
+}
+
+test('D1 lee un pedido sin recorrer las fotos de los demás', async () => {
+  const { db, store } = await crearD1Local();
+  const primero = await store.guardarPedido(pedidoBase());
+  const segundo = await store.guardarPedido(pedidoBase({
+    cliente: 'Otro',
+    items: [{ prenda: 'Gorra', cant: 1, bs: [{ zona: 'Frente gorra', precio: 4000, imgs: ['data:image/jpeg;base64,foto-dos'] }] }],
+    mockups: ['data:image/jpeg;base64,mock-dos'],
+    total: 4000,
+  }));
+  db.consultas.length = 0;
+  const leido = await store.obtenerPedido(primero.id, true);
+  assert.equal(leido.id, primero.id);
+  assert.equal(leido.items[0].bs[0].imgs[0], 'data:image/jpeg;base64,foto-uno');
+  assert.equal(leido.mockups[0], 'data:image/jpeg;base64,mock-uno');
+  assert.equal(leido.total, 7000);
+  const lecturas = db.consultas.filter(item => /^\s*SELECT/i.test(item.sql));
+  assert.ok(lecturas.some(item => /FROM pedido_prendas WHERE pedido_id IN/i.test(item.sql)));
+  assert.ok(lecturas.some(item => /FROM pedido_bordados WHERE prenda_id IN/i.test(item.sql)));
+  assert.equal(lecturas.some(item => /FROM pedido_bordados\s*$/i.test(item.sql.trim())), false);
+  assert.equal(lecturas.some(item => /FROM pedido_prendas\s*$/i.test(item.sql.trim())), false);
+  const fotosAjenas = lecturas.filter(item => /imagenes/i.test(item.sql) && /FROM pedido_bordados/i.test(item.sql));
+  assert.ok(fotosAjenas.length >= 1);
+  const otro = await store.obtenerPedido(segundo.id, true);
+  assert.equal(otro.items[0].bs[0].imgs[0], 'data:image/jpeg;base64,foto-dos');
+
+  const cotizacion = await store.crearCotizacion({
+    solicitud: crypto.randomUUID(), fecha: '2026-12-14', cliente: 'Taller', telefono: '381',
+    datos: '', whatsapp: '', mail: '', costoEstimado: null, matriz: 0, total: 1500,
+    items: [{ tipoServicio: 'tercero', prenda: 'Remera', cantidad: 1, color: '', talle: '', observaciones: '', seguro: 0, lineas: [{ ubicacion: 'Pecho', tamano: 8, cantidad: 1, precio: 1500, incluyePrenda: false, descripcion: '' }] }],
+  });
+  db.consultas.length = 0;
+  const leida = await store.obtenerCotizacion(cotizacion.numero);
+  assert.equal(leida.items[0].lineas[0].precio, 1500);
+  const lecturasCot = db.consultas.filter(item => /^\s*SELECT/i.test(item.sql));
+  assert.ok(lecturasCot.some(item => /FROM cotizacion_prendas WHERE cotizacion_id IN/i.test(item.sql)));
+  assert.ok(lecturasCot.some(item => /FROM cotizacion_lineas WHERE prenda_id IN/i.test(item.sql)));
+});
+
+test('D1 guarda prendas y bordados sin perder fotos ni totales', async () => {
+  const { db, store } = await crearD1Local();
+  const creado = await store.guardarPedido(pedidoBase());
+  assert.equal(creado.total, 7000);
+  assert.equal(creado.items[0].bs[0].imgs[0], 'data:image/jpeg;base64,foto-uno');
+
+  const liviano = await store.guardarPedido({
+    ...creado,
+    estado: 'En taller',
+    imagenesCargadas: false,
+    mockups: [],
+    items: creado.items.map(item => ({ ...item, bs: item.bs.map(bordado => ({ ...bordado, imgs: [] })) })),
+  });
+  assert.equal(liviano.estado, 'En taller');
+  assert.equal(liviano.total, 7000);
+  const persistido = await store.obtenerPedido(creado.id, true);
+  assert.equal(persistido.items[0].bs[0].imgs[0], 'data:image/jpeg;base64,foto-uno');
+  assert.equal(persistido.mockups[0], 'data:image/jpeg;base64,mock-uno');
+  assert.equal(persistido.total, 7000);
+
+  const actualizado = await store.guardarPedido({
+    ...persistido,
+    notas: 'con fotos nuevas',
+    imagenesCargadas: true,
+    items: [{ prenda: 'Remera', cant: 2, bs: [{ zona: 'Espalda', precio: 3000, imgs: ['data:image/jpeg;base64,foto-tres'] }] }],
+  });
+  assert.equal(actualizado.notas, 'con fotos nuevas');
+  assert.equal(actualizado.total, 7000);
+  assert.equal(actualizado.items[0].bs[0].zona, 'Espalda');
+  assert.equal(actualizado.items[0].bs[0].imgs[0], 'data:image/jpeg;base64,foto-tres');
+
+  const batchOriginal = db.batch.bind(db);
+  db.batch = async () => { throw new Error('D1_ERROR: Network connection lost.'); };
+  await assert.rejects(
+    () => store.guardarPedido({
+      ...actualizado,
+      imagenesCargadas: true,
+      items: [{ prenda: 'Chomba', cant: 1, bs: [{ zona: 'Pecho centro', precio: 3000, imgs: ['data:image/jpeg;base64,no'] }] }],
+    }),
+    /No se pudo guardar las prendas y bordados/,
+  );
+  db.batch = batchOriginal;
+  const intacto = await store.obtenerPedido(creado.id, true);
+  assert.equal(intacto.items[0].prenda, 'Remera');
+  assert.equal(intacto.items[0].bs[0].imgs[0], 'data:image/jpeg;base64,foto-tres');
+  assert.equal(intacto.total, 7000);
+
+  let fallos = 1;
+  db.batch = async statements => {
+    if (fallos > 0) {
+      fallos -= 1;
+      throw new Error('D1_ERROR: Network connection lost.');
+    }
+    return batchOriginal(statements);
+  };
+  const reintentado = await store.guardarPedido({
+    ...intacto,
+    imagenesCargadas: true,
+    notas: 'reintento',
+  });
+  assert.equal(reintentado.notas, 'reintento');
+  assert.equal(reintentado.items[0].bs[0].imgs[0], 'data:image/jpeg;base64,foto-tres');
+  assert.equal(reintentado.total, 7000);
+});
+
+test('store-memory puede leer un pedido sin devolver fotos', async () => {
+  const store = createMemoryStore();
+  const creado = await store.guardarPedido(pedidoBase());
+  const liviano = await store.obtenerPedido(creado.id, false);
+  assert.equal(liviano.imagenesCargadas, false);
+  assert.deepEqual(liviano.mockups, []);
+  assert.deepEqual(liviano.items[0].bs[0].imgs, []);
+  assert.equal(liviano.total, creado.total);
+  const completo = await store.obtenerPedido(creado.id, true);
+  assert.equal(completo.items[0].bs[0].imgs[0], 'data:image/jpeg;base64,foto-uno');
+});
+
+test('PUT de un pedido existente no pide las fotos si no hacen falta', async () => {
+  const store = createMemoryStore();
+  const lecturas = [];
+  const original = store.obtenerPedido.bind(store);
+  store.obtenerPedido = async (numero, conImagenes = true) => {
+    lecturas.push({ numero, conImagenes });
+    return original(numero, conImagenes);
+  };
+  const dueno = (await json(await llamar(store, '/api/sesion', { method: 'POST', body: { clave: 'cgc' } }))).cuerpo.token;
+  const empleado = (await json(await llamar(store, '/api/sesion', { method: 'POST', body: { clave: 'zendo' } }))).cuerpo.token;
+  const creado = await json(await llamar(store, '/api/pedidos', { method: 'PUT', token: dueno, body: pedidoBase() }));
+  lecturas.length = 0;
+  const tocado = await json(await llamar(store, '/api/pedidos', {
+    method: 'PUT', token: empleado, body: {
+      ...creado.cuerpo,
+      imagenesCargadas: false,
+      mockups: [],
+      items: creado.cuerpo.items.map(item => ({ ...item, bs: item.bs.map(bordado => ({ ...bordado, imgs: [] })) })),
+      estado: 'En taller',
+    },
+  }));
+  assert.equal(tocado.status, 200);
+  assert.equal(tocado.cuerpo.estado, 'En taller');
+  assert.ok(lecturas.length >= 1);
+  assert.equal(lecturas.every(item => item.conImagenes === false), true);
+  assert.equal((await store.obtenerPedido(creado.cuerpo.id, true)).items[0].bs[0].imgs[0], 'data:image/jpeg;base64,foto-uno');
 });

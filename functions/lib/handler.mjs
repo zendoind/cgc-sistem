@@ -315,7 +315,7 @@ export async function handle(request, { store, env: entorno }) {
       // Completa prendas faltantes de pedidos ya guardados (migración, cotización o bordado vacío).
       let pedido = validarPedido(await completarCuerpoPedido(store, await leerCuerpo(request)));
       if (sesion.rol === 'empleado') {
-        const previo = pedido.id ? await store.obtenerPedido(pedido.id) : null;
+        const previo = pedido.id ? await store.obtenerPedido(pedido.id, false) : null;
         pedido = { ...pedido, costo: previo?.costo || 0 };
       }
       return json(presentarPedido(await repararPedidoLeido(store, await store.guardarPedido(pedido)), sesion.rol));
@@ -438,7 +438,7 @@ export async function handle(request, { store, env: entorno }) {
     }
     if (pedidoRuta && request.method === 'DELETE') {
       const numero = Number(pedidoRuta[1]);
-      const existente = await store.obtenerPedido(numero);
+      const existente = await store.obtenerPedido(numero, false);
       if (existente && sesion.rol === 'empleado' && existente.estado === 'Entregado') {
         fallar('Los pedidos entregados los revisa el dueño.', 403);
       }

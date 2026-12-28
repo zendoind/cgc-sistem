@@ -63,9 +63,19 @@ export function createMemoryStore() {
         gastos: clonar(db.gastos),
       };
     },
-    async obtenerPedido(numero) {
+    async obtenerPedido(numero, conImagenes = true) {
       const pedido = db.pedidos.find(item => item.id === numero);
-      return pedido ? clonar(pedido) : null;
+      if (!pedido) return null;
+      const copia = clonar(pedido);
+      if (conImagenes === false) {
+        copia.mockups = [];
+        copia.imagenesCargadas = false;
+        copia.items = (copia.items || []).map(item => ({
+          ...item,
+          bs: (item.bs || []).map(bordado => ({ ...bordado, imgs: [] })),
+        }));
+      }
+      return copia;
     },
     async guardarPedido(pedido) {
       const copia = clonar(pedido);

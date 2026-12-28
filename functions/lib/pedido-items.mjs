@@ -151,10 +151,12 @@ export function fusionarItems(entrantes, reparados) {
 
 export async function completarCuerpoPedido(store, cuerpo) {
   const id = cuerpo?.id == null || cuerpo.id === '' ? null : Math.trunc(Number(cuerpo.id));
-  const previo = Number.isInteger(id) && id > 0 ? await store.obtenerPedido(id) : null;
+  const entrantes = itemsDe(cuerpo).map(itemNormalizado);
+  // Las fotos del pedido previo solo hacen falta si hay que reconstruir ítems y el PUT trae imágenes.
+  const necesitaFotos = cuerpo?.imagenesCargadas === true && itemsIncompletos(entrantes);
+  const previo = Number.isInteger(id) && id > 0 ? await store.obtenerPedido(id, necesitaFotos) : null;
   const cotizacionNumero = cuerpo?.cotizacion || previo?.cotizacion || null;
   const cotizacion = cotizacionNumero ? await store.obtenerCotizacion(cotizacionNumero) : null;
-  const entrantes = itemsDe(cuerpo).map(itemNormalizado);
   if (!previo) return { ...cuerpo, items: entrantes };
   const reparados = repararItems({ ...previo, total: cuerpo?.total ?? previo.total, matriz: cuerpo?.matriz ?? previo.matriz }, cotizacion);
   const items = itemsUtilizables(entrantes) ? entrantes : fusionarItems(entrantes, reparados);
