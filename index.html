@@ -388,14 +388,23 @@ async function persistirPedidos(){
  const previos=new Map(JSON.parse(pedidosSnapshot||'[]').map(p=>[p.id,JSON.stringify(p)]));
  const idsABorrar=[...previos.keys()].filter(id=>id!=null&&!pedidos.some(p=>p.id===id));
  if(!pedidos.length&&idsABorrar.length>1)throw new Error('La lista llegó vacía y no se borraron los pedidos de la nube.');
+ let fallo=null;
  for(const p of pedidos){
   if(p.id==null||previos.get(p.id)!==JSON.stringify(p)){
-   const guardado=await cgc.guardarPedido(p);
-   Object.assign(p,guardado);p.items.forEach(norm);normPedido(p);
+   try{
+    const guardado=await cgc.guardarPedido(p);
+    Object.assign(p,guardado);(p.items||[]).forEach(norm);normPedido(p);
+    previos.set(p.id,JSON.stringify(p));
+   }catch(e){fallo=e}
   }
  }
  for(const id of previos.keys())if(id!=null&&!pedidos.some(p=>p.id===id))await cgc.borrarPedido(id);
- pedidosSnapshot=JSON.stringify(pedidos);
+ /* Los que fallaron siguen distintos del snapshot para reintentarlos; el resto ya quedó guardado. */
+ pedidosSnapshot=JSON.stringify(pedidos.map(p=>{
+  if(fallo&&p.id!=null&&previos.get(p.id)!==JSON.stringify(p))return JSON.parse(previos.get(p.id)||'null')||p;
+  return p;
+ }));
+ if(fallo)throw fallo;
 }
 const newB=()=>({zona:ZONAS[0].n,cat:'Catálogo',ancho:'',alto:'',hilos:'',precio:0,nota:'',imgs:[]});
 const newItem=()=>({prenda:'Remera',marca:'',color:'',colorModo:'A elección',tipoServicio:'tercero',grilla:[{color:'',cant:''}],cant:1,nota:'',bs:[newB()]});
@@ -693,7 +702,7 @@ async function clickPedido(e){
  if(g.ed!==undefined){
   let completo=p;
   try{completo=await pedidoConImagenes(p)}catch(err){errorNube(err);return}
-  editId=completo.id;cotizacionVinculo=completo.cotizacion||null;items=JSON.parse(JSON.stringify(completo.items||[])).map(norm);mocks=[...(completo.mockups||[])];renderMock();subT('ped');
+  editId=completo.id;cotizacionVinculo=completo.cotizacion||null;items=JSON.parse(JSON.stringify(completo.items||[])).map(norm);if(!items.length)items=[newItem()];mocks=[...(completo.mockups||[])];renderMock();subT('ped');
   $('cli').value=completo.cliente;$('tel').value=completo.tel;$('canal').value=completo.canal||'Presencial';$('mktPub').value=completo.publicacion||'';$('anuncio').value=completo.anuncio||'';mostrarMarketplace();$('est').value=completo.est;$('rub').value=completo.rubro||'';rubVis();
   $('fcon').value=completo.contacto||'';$('ent').value=completo.entrega;$('fsena').value=completo.fsena||'';
   $('matriz').value=completo.matriz||'';$('sena').value=completo.sena;$('medio').value=completo.medioPago||'';$('costo').value=esDueno()?(completo.costo||0):'';$('notas').value=completo.notas;
