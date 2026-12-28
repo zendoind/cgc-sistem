@@ -288,6 +288,108 @@ test('una cotización ya vinculada no crea otro pedido ni deja uno vacío', asyn
   assert.equal(mismo.cuerpo.cotizacion, cot.cuerpo.numero);
 });
 
+test('un pedido existente se puede actualizar aunque falten prendas o bordados', async () => {
+  const store = createMemoryStore();
+  const dueno = (await json(await llamar(store, '/api/sesion', { method: 'POST', body: { clave: 'cgc' } }))).cuerpo.token;
+
+  const sinPrendas = await json(await llamar(store, '/api/pedidos', {
+    method: 'PUT', token: dueno, body: { cliente: 'Nuevo', items: [] },
+  }));
+  assert.equal(sinPrendas.status, 400);
+  assert.match(sinPrendas.cuerpo.error, /al menos una prenda/);
+
+  const creado = await json(await llamar(store, '/api/pedidos', {
+    method: 'PUT', token: dueno, body: {
+      cliente: 'Taller', tel: '381', canal: 'Presencial', matriz: 1000, sena: 2000, pago: 'sena', abonado: 2000,
+      items: [{ prenda: 'Remera', cant: 2, bs: [{ zona: 'Pecho izquierdo', precio: 3000, imgs: ['data:image/jpeg;base64,foto'] }] }],
+    },
+  }));
+  assert.equal(creado.status, 200);
+  const totalOriginal = creado.cuerpo.total;
+
+  const sinItems = await json(await llamar(store, '/api/pedidos', {
+    method: 'PUT', token: dueno, body: { ...creado.cuerpo, items: [], estado: 'En taller', imagenesCargadas: false },
+  }));
+  assert.equal(sinItems.status, 200);
+  assert.equal(sinItems.cuerpo.estado, 'En taller');
+  assert.equal(sinItems.cuerpo.items.length, 1);
+  assert.equal(sinItems.cuerpo.items[0].bs[0].precio, 3000);
+  assert.equal(sinItems.cuerpo.total, totalOriginal);
+  assert.equal((await store.obtenerPedido(creado.cuerpo.id)).items[0].bs[0].imgs[0], 'data:image/jpeg;base64,foto');
+
+  const alias = await json(await llamar(store, '/api/pedidos', {
+    method: 'PUT', token: dueno, body: {
+      ...creado.cuerpo,
+      items: undefined,
+      prendas: [{ prenda: 'Remera', cantidad: 2, lineas: [{ ubicacion: 'Espalda', precio: 3000 }] }],
+      estado: 'Listo',
+      imagenesCargadas: true,
+    },
+  }));
+  assert.equal(alias.status, 200);
+  assert.equal(alias.cuerpo.estado, 'Listo');
+  assert.equal(alias.cuerpo.items[0].cant, 2);
+  assert.equal(alias.cuerpo.items[0].bs[0].zona, 'Espalda');
+
+  const solicitud = crypto.randomUUID();
+  const cot = await json(await llamar(store, '/api/cotizaciones', {
+    method: 'POST', token: dueno, body: {
+      ...cotizacion(solicitud),
+      matriz: 2500,
+      items: [{
+        tipoServicio: 'propia', prenda: 'Chomba', cantidad: 1,
+        lineas: [
+          { ubicacion: 'Pecho izquierdo', tamano: 12, cantidad: 1, precio: 38000, descripcion: 'Pecho' },
+          { ubicacion: 'Espalda', tamano: 24, cantidad: 1, precio: 14000, descripcion: 'Espalda' },
+        ],
+      }],
+    },
+  }));
+  assert.equal(cot.status, 201);
+
+  await store.guardarPedido({
+    cliente: 'MIGUEL AVELLANEDA', tel: '3812011385', canal: 'Presencial', fecha: '2026-12-14',
+    items: [], matriz: 2500, sena: 20000, abonado: 20000, pago: 'sena', estado: 'Pendiente',
+    total: 40500, cotizacion: cot.cuerpo.numero, mockups: [], costo: 0, notas: '', puntadas: 0,
+  });
+  const historico = (await store.listar()).pedidos.find(pedido => pedido.cliente === 'MIGUEL AVELLANEDA');
+  const lista = await json(await llamar(store, '/api/datos', { token: dueno }));
+  const visto = lista.cuerpo.pedidos.find(pedido => pedido.id === historico.id);
+  assert.equal(visto.items.length, 1);
+  assert.equal(visto.items[0].prenda, 'Chomba');
+  assert.equal(visto.items[0].bs.length, 2);
+  assert.equal(visto.total, 40500);
+
+  const marcado = await json(await llamar(store, '/api/pedidos', {
+    method: 'PUT', token: dueno, body: { ...visto, estado: 'En taller', items: [], imagenesCargadas: false },
+  }));
+  assert.equal(marcado.status, 200);
+  assert.equal(marcado.cuerpo.estado, 'En taller');
+  assert.equal(marcado.cuerpo.items[0].prenda, 'Chomba');
+  assert.equal(marcado.cuerpo.total, 40500);
+  const persistido = await store.obtenerPedido(historico.id);
+  assert.equal(persistido.items.length, 1);
+  assert.equal(persistido.items[0].bs.length, 2);
+
+  await store.guardarPedido({
+    cliente: 'Sin bordado', tel: '382', canal: 'Presencial', fecha: '2026-12-14',
+    items: [{ prenda: 'Gorra', cant: 1, bs: [] }], matriz: 0, sena: 18500, abonado: 18500,
+    pago: 'sena', estado: 'Pendiente', total: 49000, mockups: [], costo: 0, notas: '', puntadas: 0,
+  });
+  const gorra = (await store.listar()).pedidos.find(pedido => pedido.cliente === 'Sin bordado');
+  const lista2 = await json(await llamar(store, '/api/datos', { token: dueno }));
+  const gorraVista = lista2.cuerpo.pedidos.find(pedido => pedido.id === gorra.id);
+  assert.equal(gorraVista.items[0].bs.length, 1);
+  assert.equal(gorraVista.items[0].bs[0].precio, 49000);
+  const gorraPago = await json(await llamar(store, '/api/pedidos', {
+    method: 'PUT', token: dueno, body: { ...gorraVista, pago: 'pagado', abonado: 49000, imagenesCargadas: false },
+  }));
+  assert.equal(gorraPago.status, 200);
+  assert.equal(gorraPago.cuerpo.pago, 'pagado');
+  assert.equal((await store.obtenerPedido(gorra.id)).items[0].bs.length, 1);
+  assert.equal(gorraPago.cuerpo.total, 49000);
+});
+
 test('el SQL deja la base cerrada para anon y authenticated', async () => {
   const sql = await readFile(new URL('../supabase/migrations/20261203220000_esquema_cgc.sql', import.meta.url), 'utf8');
   for (const tabla of ['clientes', 'cotizaciones', 'cotizacion_prendas', 'cotizacion_lineas', 'pedidos', 'pedido_prendas', 'pedido_bordados', 'gastos', 'costos_fijos', 'zonas', 'configuracion', 'secuencias']) {

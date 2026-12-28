@@ -316,6 +316,33 @@ export function createSupabaseStore({ url, serviceRoleKey }) {
     }
   }
 
+  async function completarPrendasSiFaltan(pedidoId, items) {
+    if (!Array.isArray(items) || !items.length) return;
+    const prendas = datos(await supabase.from('pedido_prendas').select('id, orden, bordados:pedido_bordados(id)').eq('pedido_id', pedidoId).order('orden'), 'revisar las prendas del pedido') || [];
+    if (!prendas.length) {
+      await guardarPrendasPedido(pedidoId, items);
+      return;
+    }
+    for (const prenda of prendas) {
+      if (prenda.bordados?.length) continue;
+      const item = items[prenda.orden] || items[0];
+      if (!item?.bs?.length) continue;
+      datos(await supabase.from('pedido_bordados').insert(item.bs.map((bordado, indice) => ({
+        prenda_id: prenda.id,
+        orden: indice,
+        zona: bordado.zona,
+        zona_otra: bordado.zonaOtra || '',
+        categoria: bordado.cat || 'Catálogo',
+        ancho_cm: medida(bordado.ancho),
+        alto_cm: medida(bordado.alto),
+        hilos: bordado.hilos || '',
+        precio_centavos: pesosACentavos(bordado.precio),
+        nota: bordado.nota || '',
+        imagenes: bordado.imgs || [],
+      }))), 'completar los bordados faltantes');
+    }
+  }
+
   async function guardarPrendasCotizacion(cotizacionId, items) {
     datos(await supabase.from('cotizacion_prendas').delete().eq('cotizacion_id', cotizacionId), 'actualizar las prendas de la cotización');
     for (const [orden, item] of items.entries()) {
@@ -480,6 +507,7 @@ export function createSupabaseStore({ url, serviceRoleKey }) {
           datos(await supabase.from('cotizaciones').update({ estado: 'convertida' }).eq('id', cotizacion.id), 'vincular la cotización');
         }
         if (!conservarImagenes) await guardarPrendasPedido(interno.id, pedido.items);
+        else await completarPrendasSiFaltan(interno.id, pedido.items);
         return leerPedido(pedido.id, false);
       } catch (error) {
         if (creadoAhora) await deshacerPedidoNuevo(creadoAhora, cotizacion?.id || null);

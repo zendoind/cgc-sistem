@@ -1,5 +1,6 @@
 import { compararSecreto, entornoEfectivo, firmarSesion, leerSesion } from './auth.mjs';
 import { fechaONull, hoyTucuman } from './dinero.mjs';
+import { completarCuerpoPedido, itemsDe, repararPedidoLeido } from './pedido-items.mjs';
 import { claveGasto, clavePedido } from './planilla.js';
 
 const ESTADOS = new Set(['Pendiente', 'En taller', 'Listo', 'Entregado', 'Cancelado']);
@@ -86,6 +87,7 @@ function pedidoSinImagenes(pedido) {
 
 function presentarListado(todo, rol) {
   const pedidos = (todo.pedidos || []).map(pedido => presentarPedido(pedidoSinImagenes(pedido), rol));
+  // El listado ya viene sin fotos; las prendas tienen que viajar igual para poder cambiar estado o pago.
   const cotizaciones = (todo.cotizaciones || []).map(cotizacion => presentarCotizacion(cotizacion, rol));
   if (rol === 'empleado') return { rol, pedidos, cotizaciones, zonas: todo.zonas || [] };
   return { ...todo, rol: 'dueno', pedidos, cotizaciones };
@@ -158,7 +160,8 @@ function validarCotizacion(cuerpo) {
 function validarPedido(cuerpo) {
   const cliente = texto(cuerpo?.cliente, 120).trim();
   if (!cliente) fallar('Falta el nombre del cliente.');
-  const items = Array.isArray(cuerpo?.items) ? cuerpo.items : [];
+  // Un pedido nuevo sigue exigiendo prendas. Los existentes se completan antes, en completarCuerpoPedido.
+  const items = itemsDe(cuerpo);
   if (!items.length || items.length > 30) fallar('El pedido necesita al menos una prenda.');
   const limpios = items.map(item => ({
     prenda: texto(item?.prenda, 80).trim() || 'Remera',
@@ -303,16 +306,19 @@ export async function handle(request, { store, env: entorno }) {
     if (!sesion) return json({ error: 'Tenés que ingresar de nuevo.' }, 401);
 
     if (ruta === '/api/datos' && request.method === 'GET') {
-      return json(presentarListado(await store.listar(), sesion.rol));
+      const todo = await store.listar();
+      todo.pedidos = await Promise.all((todo.pedidos || []).map(pedido => repararPedidoLeido(store, pedido)));
+      return json(presentarListado(todo, sesion.rol));
     }
 
     if (ruta === '/api/pedidos' && request.method === 'PUT') {
-      let pedido = validarPedido(await leerCuerpo(request));
+      // Completa prendas faltantes de pedidos ya guardados (migración, cotización o bordado vacío).
+      let pedido = validarPedido(await completarCuerpoPedido(store, await leerCuerpo(request)));
       if (sesion.rol === 'empleado') {
         const previo = pedido.id ? await store.obtenerPedido(pedido.id) : null;
         pedido = { ...pedido, costo: previo?.costo || 0 };
       }
-      return json(presentarPedido(await store.guardarPedido(pedido), sesion.rol));
+      return json(presentarPedido(await repararPedidoLeido(store, await store.guardarPedido(pedido)), sesion.rol));
     }
 
     if (ruta === '/api/importar' && request.method === 'POST') {
@@ -330,7 +336,7 @@ export async function handle(request, { store, env: entorno }) {
       for (const crudo of lista) {
         let pedido;
         try {
-          pedido = validarPedido(crudo);
+          pedido = validarPedido(await completarCuerpoPedido(store, crudo));
         } catch {
           rechazados += 1;
           continue;
@@ -426,7 +432,7 @@ export async function handle(request, { store, env: entorno }) {
 
     const pedidoRuta = ruta.match(/^\/api\/pedidos\/(\d+)$/);
     if (pedidoRuta && request.method === 'GET') {
-      const pedido = await store.obtenerPedido(Number(pedidoRuta[1]));
+      const pedido = await repararPedidoLeido(store, await store.obtenerPedido(Number(pedidoRuta[1])));
       if (!pedido) return json({ error: 'No existe ese pedido.' }, 404);
       return json(presentarPedido({ ...pedido, imagenesCargadas: true }, sesion.rol));
     }

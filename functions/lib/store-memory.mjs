@@ -79,8 +79,25 @@ export function createMemoryStore() {
         throw error;
       }
       if (indice >= 0 && pedido.imagenesCargadas === false) {
-        copia.mockups = clonar(db.pedidos[indice].mockups || []);
-        copia.items = clonar(db.pedidos[indice].items || []);
+        const previo = db.pedidos[indice];
+        copia.mockups = clonar(previo.mockups || []);
+        const previosIncompletos = !(previo.items || []).length
+          || (previo.items || []).some(item => !(item.bs || []).length);
+        if (!previosIncompletos) copia.items = clonar(previo.items || []);
+        else if ((previo.items || []).length) {
+          // Conserva fotos de las prendas que ya tenían bordado y completa las vacías.
+          copia.items = (pedido.items || []).map((item, indiceItem) => {
+            const anterior = previo.items[indiceItem];
+            if (!anterior) return clonar(item);
+            return {
+              ...clonar(item),
+              bs: (item.bs || []).map((bordado, indiceBordado) => ({
+                ...bordado,
+                imgs: anterior.bs?.[indiceBordado]?.imgs?.length ? clonar(anterior.bs[indiceBordado].imgs) : (bordado.imgs || []),
+              })),
+            };
+          });
+        }
       }
       delete copia.imagenesCargadas;
       if (indice < 0) db.pedidos.push(copia);

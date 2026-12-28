@@ -335,6 +335,51 @@ export function createD1Store(db) {
     }
   }
 
+  // Si el pedido ya existe pero le faltan prendas o bordados, se completan sin borrar las fotos guardadas.
+  async function completarPrendasSiFaltan(pedidoId, items) {
+    if (!Array.isArray(items) || !items.length) return;
+    const prendas = await all(
+      'SELECT id, orden FROM pedido_prendas WHERE pedido_id = ? ORDER BY orden',
+      [pedidoId],
+      'revisar las prendas del pedido',
+    );
+    if (!prendas.length) {
+      await guardarPrendasPedido(pedidoId, items);
+      return;
+    }
+    for (const prenda of prendas) {
+      const existente = await first(
+        'SELECT id FROM pedido_bordados WHERE prenda_id = ? LIMIT 1',
+        [prenda.id],
+        'revisar los bordados',
+      );
+      if (existente) continue;
+      const item = items[prenda.orden] || items[0];
+      for (const [indice, bordado] of (item?.bs || []).entries()) {
+        await run(
+          `INSERT INTO pedido_bordados (
+            prenda_id, orden, zona, zona_otra, categoria, ancho_cm, alto_cm,
+            hilos, precio_centavos, nota, imagenes
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          [
+            prenda.id,
+            indice,
+            bordado.zona,
+            bordado.zonaOtra || '',
+            bordado.cat || 'Catálogo',
+            medida(bordado.ancho),
+            medida(bordado.alto),
+            bordado.hilos || '',
+            pesosACentavos(bordado.precio),
+            bordado.nota || '',
+            jsonTexto(bordado.imgs, []),
+          ],
+          'completar los bordados faltantes',
+        );
+      }
+    }
+  }
+
   async function guardarPrendasCotizacion(cotizacionId, items) {
     await run('DELETE FROM cotizacion_prendas WHERE cotizacion_id = ?', [cotizacionId], 'actualizar las prendas de la cotización');
     for (const [orden, item] of items.entries()) {
@@ -605,6 +650,7 @@ export function createD1Store(db) {
         anuncio: pedido.anuncio || '',
       };
       let interno = pedido.id ? await idPedido(pedido.id) : null;
+      // El listado manda imagenesCargadas=false: no hay que reescribir fotos. Si faltan prendas, sí se completan.
       const conservarImagenes = Boolean(interno) && pedido.imagenesCargadas === false;
       let creadoAhora = null;
       try {
@@ -696,6 +742,7 @@ export function createD1Store(db) {
           );
         }
         if (!conservarImagenes) await guardarPrendasPedido(interno.id, pedido.items);
+        else await completarPrendasSiFaltan(interno.id, pedido.items);
         return leerPedido(pedido.id, false);
       } catch (error) {
         if (creadoAhora) await deshacerPedidoNuevo(creadoAhora, cotizacion?.id || null);
