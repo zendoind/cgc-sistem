@@ -52,6 +52,8 @@
     cargar: () => pedir('/api/datos'),
     guardarPedido: pedido => pedir('/api/pedidos', { method: 'PUT', body: JSON.stringify(pedido) }),
     obtenerPedido: numero => pedir(`/api/pedidos/${numero}`),
+    miniaturasEnCurso: () => pedir('/api/pedidos/miniaturas?en_curso=1'),
+    guardarMiniatura: (numero, miniatura) => pedir(`/api/pedidos/${numero}/miniatura`, { method: 'PUT', body: JSON.stringify({ miniatura }) }),
     borrarPedido: numero => pedir(`/api/pedidos/${numero}`, { method: 'DELETE' }),
     guardarZonas: zonas => pedir('/api/zonas', { method: 'PUT', body: JSON.stringify({ zonas }) }),
     guardarCostos: costos => pedir('/api/costos', { method: 'PUT', body: JSON.stringify({ costos }) }),

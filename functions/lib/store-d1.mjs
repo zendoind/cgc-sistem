@@ -114,6 +114,7 @@ function pedidoUi(fila, conImagenes = true) {
     mockups: conImagenes ? (fila.mockups || []) : [],
     imagenesCargadas: conImagenes,
     imagenesArchivadas: imagenesArchivadas(fila.fecha),
+    ...(Object.prototype.hasOwnProperty.call(fila, 'miniatura') ? { miniatura: fila.miniatura } : {}),
     contacto: fila.contacto || '',
     entrega: fila.entrega || '',
     fsena: fila.fecha_sena || '',
@@ -678,7 +679,7 @@ export function createD1Store(db) {
            p.entrega, p.fecha_sena, p.fecha_entregado, p.fecha_cancelado, p.estado,
            p.estado_previo, p.motivo_cancelacion, p.matriz_centavos, p.sena_centavos,
            p.costo_centavos, p.abonado_centavos, p.total_centavos, p.pago, p.notas,
-           p.puntadas, p.mockups,
+           p.puntadas, p.mockups, p.miniatura,
            c.nombre AS cliente_nombre, c.telefono AS cliente_telefono,
            k.numero AS cotizacion_numero
       FROM pedidos p
@@ -772,6 +773,25 @@ export function createD1Store(db) {
     async obtenerPedido(numero, conImagenes = true) {
       return leerPedido(numero, conImagenes);
     },
+    async listarMiniaturas({ enCurso = false } = {}) {
+      const filtro = enCurso ? ` WHERE p.estado NOT IN ('Entregado')` : '';
+      const filas = await all(
+        `SELECT p.numero AS id, p.miniatura FROM pedidos p${filtro} ORDER BY p.numero`,
+        [],
+        'leer las miniaturas',
+      );
+      return filas.map(fila => ({ id: fila.id, miniatura: fila.miniatura == null ? null : fila.miniatura }));
+    },
+    async guardarMiniatura(numero, miniatura) {
+      const interno = await idPedido(numero);
+      if (!interno) return null;
+      await run(
+        'UPDATE pedidos SET miniatura = ? WHERE id = ?',
+        [miniatura, interno.id],
+        'guardar la miniatura',
+      );
+      return { id: numero, miniatura };
+    },
     async guardarPedido(pedido) {
       const cliente = await clienteId(pedido.cliente, pedido.tel || '', '');
       const cotizacion = await idCotizacion(pedido.cotizacion);
@@ -803,6 +823,7 @@ export function createD1Store(db) {
         notas: pedido.notas || '',
         puntadas: pedido.puntadas || 0,
         mockups: jsonTexto(pedido.mockups, []),
+        miniatura: pedido.miniatura,
         medio_pago: pedido.medioPago || '',
         medio_pago_final: pedido.medioPagoFinal || '',
         publicacion_marketplace: pedido.publicacion || '',
@@ -812,6 +833,9 @@ export function createD1Store(db) {
       // El listado manda imagenesCargadas=false: no hay que reescribir fotos. Si faltan prendas, sí se completan.
       const conservarImagenes = Boolean(interno) && pedido.imagenesCargadas === false;
       if (!conservarImagenes) exigirFotosPedido(pedido.items, pedido.mockups);
+      if (pedido.miniatura != null && String(pedido.miniatura).length > 80_000) {
+        fallar('La miniatura es demasiado pesada.', 413);
+      }
       let creadoAhora = null;
       try {
         if (pedido.id && interno && interno.cotizacion_id && interno.cotizacion_id !== fila.cotizacion_id) {
@@ -828,8 +852,8 @@ export function createD1Store(db) {
               contacto, entrega, fecha_sena, fecha_entregado, fecha_cancelado, estado,
               estado_previo, motivo_cancelacion, matriz_centavos, sena_centavos,
               costo_centavos, abonado_centavos, total_centavos, pago, notas, puntadas,
-              mockups, medio_pago, medio_pago_final, publicacion_marketplace, anuncio
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              mockups, miniatura, medio_pago, medio_pago_final, publicacion_marketplace, anuncio
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             RETURNING id`,
             [
               pedido.id, fila.cliente_id, fila.cotizacion_id, fila.fecha, fila.canal,
@@ -837,7 +861,7 @@ export function createD1Store(db) {
               fila.fecha_entregado, fila.fecha_cancelado, fila.estado, fila.estado_previo,
               fila.motivo_cancelacion, fila.matriz_centavos, fila.sena_centavos,
               fila.costo_centavos, fila.abonado_centavos, fila.total_centavos, fila.pago,
-              fila.notas, fila.puntadas, fila.mockups, fila.medio_pago, fila.medio_pago_final,
+              fila.notas, fila.puntadas, fila.mockups, fila.miniatura ?? null, fila.medio_pago, fila.medio_pago_final,
               fila.publicacion_marketplace, fila.anuncio,
             ],
             'importar el pedido',
@@ -853,8 +877,8 @@ export function createD1Store(db) {
               contacto, entrega, fecha_sena, fecha_entregado, fecha_cancelado, estado,
               estado_previo, motivo_cancelacion, matriz_centavos, sena_centavos,
               costo_centavos, abonado_centavos, total_centavos, pago, notas, puntadas,
-              mockups, medio_pago, medio_pago_final, publicacion_marketplace, anuncio
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              mockups, miniatura, medio_pago, medio_pago_final, publicacion_marketplace, anuncio
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             RETURNING id, numero`,
             [
               numero, fila.cliente_id, fila.cotizacion_id, fila.fecha, fila.canal,
@@ -862,7 +886,7 @@ export function createD1Store(db) {
               fila.fecha_entregado, fila.fecha_cancelado, fila.estado, fila.estado_previo,
               fila.motivo_cancelacion, fila.matriz_centavos, fila.sena_centavos,
               fila.costo_centavos, fila.abonado_centavos, fila.total_centavos, fila.pago,
-              fila.notas, fila.puntadas, fila.mockups, fila.medio_pago, fila.medio_pago_final,
+              fila.notas, fila.puntadas, fila.mockups, fila.miniatura ?? null, fila.medio_pago, fila.medio_pago_final,
               fila.publicacion_marketplace, fila.anuncio,
             ],
             'crear el pedido',
@@ -880,9 +904,10 @@ export function createD1Store(db) {
             'publicacion_marketplace', 'anuncio',
           ];
           if (!conservarImagenes) campos.push('mockups');
+          if (!conservarImagenes && pedido.miniatura !== undefined) campos.push('miniatura');
           await run(
             `UPDATE pedidos SET ${campos.map(campo => `${campo} = ?`).join(', ')} WHERE id = ?`,
-            [...campos.map(campo => fila[campo]), interno.id],
+            [...campos.map(campo => (campo === 'miniatura' ? (fila.miniatura ?? null) : fila[campo])), interno.id],
             'actualizar el pedido',
           );
         }

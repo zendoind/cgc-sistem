@@ -64,6 +64,20 @@ function presentarCotizacion(cotizacion, rol) {
   return copia;
 }
 
+const LIMITE_MINIATURA = 80_000;
+
+function miniaturaValida(valor, { permitirVacia = true } = {}) {
+  if (valor == null) return null;
+  const textoMini = String(valor);
+  if (textoMini === '') {
+    if (!permitirVacia) fallar('La miniatura no es válida.');
+    return '';
+  }
+  if (textoMini.length > LIMITE_MINIATURA) fallar('La miniatura es demasiado pesada.', 413);
+  if (!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(textoMini)) fallar('La miniatura tiene que ser un JPEG liviano.');
+  return textoMini;
+}
+
 function pedidoSinImagenes(pedido) {
   const fecha = pedido?.fecha;
   let archivadas = pedido?.imagenesArchivadas === true;
@@ -73,7 +87,7 @@ function pedidoSinImagenes(pedido) {
     const dias = Math.round((Date.UTC(hoyAnio, hoyMes - 1, hoyDia) - Date.UTC(anio, mes - 1, dia)) / 86400000);
     archivadas = dias > 14;
   }
-  return {
+  const copia = {
     ...pedido,
     mockups: [],
     imagenesCargadas: false,
@@ -83,6 +97,8 @@ function pedidoSinImagenes(pedido) {
       bs: (item.bs || []).map(bordado => ({ ...bordado, imgs: [] })),
     })),
   };
+  delete copia.miniatura;
+  return copia;
 }
 
 function presentarListado(todo, rol) {
@@ -243,6 +259,9 @@ function validarPedido(cuerpo) {
     cobrado: pago === 'pagado',
     cotizacion,
     imagenesCargadas: cuerpo.imagenesCargadas === true,
+    miniatura: Object.prototype.hasOwnProperty.call(cuerpo, 'miniatura')
+      ? miniaturaValida(cuerpo.miniatura)
+      : undefined,
   };
 }
 
@@ -309,6 +328,17 @@ export async function handle(request, { store, env: entorno }) {
       const todo = await store.listar();
       todo.pedidos = await Promise.all((todo.pedidos || []).map(pedido => repararPedidoLeido(store, pedido)));
       return json(presentarListado(todo, sesion.rol));
+    }
+
+    if (ruta === '/api/pedidos/miniaturas' && request.method === 'GET') {
+      const enCurso = url.searchParams.get('en_curso') === '1';
+      const miniaturas = await store.listarMiniaturas({ enCurso });
+      return json({
+        miniaturas: (miniaturas || []).map(fila => ({
+          id: fila.id,
+          miniatura: fila.miniatura == null ? null : String(fila.miniatura),
+        })),
+      });
     }
 
     if (ruta === '/api/pedidos' && request.method === 'PUT') {
@@ -428,6 +458,18 @@ export async function handle(request, { store, env: entorno }) {
         costosGuardados = true;
       }
       return json({ subidos, omitidos, rechazados, costosGuardados, gastosSubidos, gastosOmitidos, gastosRechazados, errores });
+    }
+
+    const miniaturaRuta = ruta.match(/^\/api\/pedidos\/(\d+)\/miniatura$/);
+    if (miniaturaRuta && request.method === 'PUT') {
+      const numero = Number(miniaturaRuta[1]);
+      const existente = await store.obtenerPedido(numero, false);
+      if (!existente) return json({ error: 'No existe ese pedido.' }, 404);
+      const cuerpo = await leerCuerpo(request);
+      const miniatura = miniaturaValida(cuerpo.miniatura);
+      if (miniatura == null) fallar('Falta la miniatura.');
+      const guardada = await store.guardarMiniatura(numero, miniatura);
+      return json({ id: guardada.id, miniatura: guardada.miniatura });
     }
 
     const pedidoRuta = ruta.match(/^\/api\/pedidos\/(\d+)$/);

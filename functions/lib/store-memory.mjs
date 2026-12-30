@@ -77,6 +77,20 @@ export function createMemoryStore() {
       }
       return copia;
     },
+    async listarMiniaturas({ enCurso = false } = {}) {
+      return db.pedidos
+        .filter(pedido => !enCurso || pedido.estado !== 'Entregado')
+        .map(pedido => ({
+          id: pedido.id,
+          miniatura: pedido.miniatura == null ? null : pedido.miniatura,
+        }));
+    },
+    async guardarMiniatura(numero, miniatura) {
+      const pedido = db.pedidos.find(item => item.id === numero);
+      if (!pedido) return null;
+      pedido.miniatura = miniatura;
+      return { id: numero, miniatura };
+    },
     async guardarPedido(pedido) {
       const copia = clonar(pedido);
       const indice = copia.id == null ? -1 : db.pedidos.findIndex(item => item.id === copia.id);
@@ -91,6 +105,7 @@ export function createMemoryStore() {
       if (indice >= 0 && pedido.imagenesCargadas === false) {
         const previo = db.pedidos[indice];
         copia.mockups = clonar(previo.mockups || []);
+        copia.miniatura = previo.miniatura;
         const previosIncompletos = !(previo.items || []).length
           || (previo.items || []).some(item => !(item.bs || []).length);
         if (!previosIncompletos) copia.items = clonar(previo.items || []);
@@ -110,6 +125,9 @@ export function createMemoryStore() {
         }
       }
       delete copia.imagenesCargadas;
+      if (indice >= 0 && pedido.imagenesCargadas !== false && pedido.miniatura === undefined) {
+        copia.miniatura = db.pedidos[indice].miniatura;
+      }
       if (indice < 0) db.pedidos.push(copia);
       else db.pedidos[indice] = copia;
       return clonar(copia);

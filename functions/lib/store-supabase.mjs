@@ -109,6 +109,7 @@ function pedidoUi(fila, conImagenes = true) {
     mockups: conImagenes ? (fila.mockups || []) : [],
     imagenesCargadas: conImagenes,
     imagenesArchivadas: imagenesArchivadas(fila.fecha),
+    ...(Object.prototype.hasOwnProperty.call(fila, 'miniatura') ? { miniatura: fila.miniatura } : {}),
     contacto: fila.contacto || '',
     entrega: fila.entrega || '',
     fsena: fila.fecha_sena || '',
@@ -424,6 +425,21 @@ export function createSupabaseStore({ url, serviceRoleKey }) {
     async obtenerPedido(numero, conImagenes = true) {
       return leerPedido(numero, conImagenes);
     },
+    async listarMiniaturas({ enCurso = false } = {}) {
+      let consulta = supabase.from('pedidos').select('numero, miniatura').order('numero');
+      if (enCurso) consulta = consulta.neq('estado', 'Entregado');
+      const filas = datos(await consulta, 'leer las miniaturas');
+      return (filas || []).map(fila => ({
+        id: fila.numero,
+        miniatura: fila.miniatura == null ? null : fila.miniatura,
+      }));
+    },
+    async guardarMiniatura(numero, miniatura) {
+      const interno = await idPedido(numero);
+      if (!interno) return null;
+      datos(await supabase.from('pedidos').update({ miniatura }).eq('id', interno.id), 'guardar la miniatura');
+      return { id: numero, miniatura };
+    },
     async guardarPedido(pedido) {
       const cliente = await clienteId(supabase, pedido.cliente, pedido.tel || '', '');
       const cotizacion = await idCotizacion(pedido.cotizacion);
@@ -457,6 +473,7 @@ export function createSupabaseStore({ url, serviceRoleKey }) {
         notas: pedido.notas || '',
         puntadas: pedido.puntadas || 0,
         mockups: pedido.mockups || [],
+        miniatura: pedido.miniatura,
         medio_pago: pedido.medioPago || '',
         medio_pago_final: pedido.medioPagoFinal || '',
         publicacion_marketplace: pedido.publicacion || '',
@@ -466,7 +483,12 @@ export function createSupabaseStore({ url, serviceRoleKey }) {
       const conservarImagenes = Boolean(interno) && pedido.imagenesCargadas === false;
       const filaPara = completo => {
         const base = completo ? { ...fila } : sinColumnasNuevas(fila);
-        if (conservarImagenes) delete base.mockups;
+        if (conservarImagenes) {
+          delete base.mockups;
+          delete base.miniatura;
+        } else if (pedido.miniatura === undefined) {
+          delete base.miniatura;
+        }
         return base;
       };
       let creadoAhora = null;

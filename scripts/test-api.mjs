@@ -419,6 +419,16 @@ test('el SQL deja la base cerrada para anon y authenticated', async () => {
   assert.match(pagina, /Cargando datos/);
   assert.match(pagina, /Guardando/);
   assert.match(pagina, /recomprimirPedido/);
+  assert.match(pagina, /generarMiniatura/);
+  assert.match(pagina, /miniaturasEnCurso/);
+  assert.match(pagina, /Ficha del cliente/);
+  assert.match(pagina, /Recibo del negocio/);
+  assert.doesNotMatch(pagina, /data-ft/);
+  assert.doesNotMatch(pagina, /Ficha de taller/);
+  assert.doesNotMatch(pagina, /ficha_taller/);
+  const migracionMini = await readFile(new URL('../migrations/0002_miniatura_pedidos.sql', import.meta.url), 'utf8');
+  assert.match(migracionMini, /ALTER TABLE pedidos ADD COLUMN miniatura TEXT/);
+  assert.doesNotMatch(migracionMini, /drop table|drop column|delete from/i);
   assert.match(pagina, /subirLocales\(\)/);
   assert.match(pagina, /if\(subio\)aplicarDatos/);
   const d1 = await readFile(new URL('../functions/lib/store-d1.mjs', import.meta.url), 'utf8');
@@ -436,6 +446,7 @@ test('el SQL deja la base cerrada para anon y authenticated', async () => {
 async function crearD1Local() {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec(await readFile(new URL('../migrations/0001_schema_d1.sql', import.meta.url), 'utf8'));
+  sqlite.exec(await readFile(new URL('../migrations/0002_miniatura_pedidos.sql', import.meta.url), 'utf8'));
   sqlite.exec("INSERT INTO secuencias (nombre, valor) VALUES ('pedido', 1329), ('cotizacion', 4643)");
   const consultas = [];
   function sentencia(sql, params = []) {
@@ -631,3 +642,95 @@ test('PUT de un pedido existente no pide las fotos si no hacen falta', async () 
   assert.equal(lecturas.every(item => item.conImagenes === false), true);
   assert.equal((await store.obtenerPedido(creado.cuerpo.id, true)).items[0].bs[0].imgs[0], 'data:image/jpeg;base64,foto-uno');
 });
+
+const MINI_JPEG = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDABALDA4MChAODQ4SERATGCgaGBYWGDEjJR0oOjM9PDkzODdASFxOQERXRTc4UG1RV19iZ2hnPk1xeXBkeFxlZ2P/2wBDARESEhgVGC8aT8LBkj0zNT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09P/wAARCAABAAEDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0Z3V5eof/2Q==';
+
+test('las miniaturas se piden aparte, el listado no las trae y el vendedor no ve costos', async () => {
+  const store = createMemoryStore();
+  const dueno = (await json(await llamar(store, '/api/sesion', { method: 'POST', body: { clave: 'cgc' } }))).cuerpo.token;
+  const empleado = (await json(await llamar(store, '/api/sesion', { method: 'POST', body: { clave: 'zendo' } }))).cuerpo.token;
+  assert.equal((await json(await llamar(store, '/api/pedidos/miniaturas?en_curso=1'))).status, 401);
+
+  const enCurso = await json(await llamar(store, '/api/pedidos', {
+    method: 'PUT', token: dueno, body: pedidoBase({ miniatura: MINI_JPEG, entrega: '2026-12-20' }),
+  }));
+  assert.equal(enCurso.status, 200);
+  const entregado = await json(await llamar(store, '/api/pedidos', {
+    method: 'PUT', token: dueno, body: pedidoBase({
+      cliente: 'Ya entregado', estado: 'Entregado', pago: 'pagado', abonado: 7000, miniatura: MINI_JPEG,
+    }),
+  }));
+  assert.equal(entregado.status, 200);
+
+  const listaDueno = await json(await llamar(store, '/api/datos', { token: dueno }));
+  const listaEmpleado = await json(await llamar(store, '/api/datos', { token: empleado }));
+  assert.equal(listaDueno.cuerpo.pedidos.every(pedido => !Object.prototype.hasOwnProperty.call(pedido, 'miniatura')), true);
+  assert.equal(listaEmpleado.cuerpo.pedidos.every(pedido => !Object.prototype.hasOwnProperty.call(pedido, 'miniatura')), true);
+  assert.equal(listaEmpleado.cuerpo.pedidos.some(pedido => pedido.costo != null), false);
+  assert.equal(listaDueno.cuerpo.pedidos.find(pedido => pedido.id === enCurso.cuerpo.id).costo, 500);
+
+  const miniaturasDueno = await json(await llamar(store, '/api/pedidos/miniaturas?en_curso=1', { token: dueno }));
+  const miniaturasEmpleado = await json(await llamar(store, '/api/pedidos/miniaturas?en_curso=1', { token: empleado }));
+  assert.equal(miniaturasDueno.status, 200);
+  assert.equal(miniaturasEmpleado.status, 200);
+  assert.deepEqual(miniaturasDueno.cuerpo.miniaturas.map(fila => fila.id), [enCurso.cuerpo.id]);
+  assert.equal(miniaturasDueno.cuerpo.miniaturas[0].miniatura, MINI_JPEG);
+  assert.deepEqual(Object.keys(miniaturasEmpleado.cuerpo.miniaturas[0]).sort(), ['id', 'miniatura']);
+  assert.equal(miniaturasEmpleado.cuerpo.miniaturas.some(fila => fila.id === entregado.cuerpo.id), false);
+
+  const liviano = await json(await llamar(store, '/api/pedidos', {
+    method: 'PUT', token: empleado, body: {
+      ...enCurso.cuerpo,
+      imagenesCargadas: false,
+      mockups: [],
+      items: enCurso.cuerpo.items.map(item => ({ ...item, bs: item.bs.map(bordado => ({ ...bordado, imgs: [] })) })),
+      estado: 'En taller',
+    },
+  }));
+  assert.equal(liviano.status, 200);
+  assert.equal((await store.obtenerPedido(enCurso.cuerpo.id, true)).miniatura, MINI_JPEG);
+  assert.equal((await store.obtenerPedido(enCurso.cuerpo.id, true)).items[0].bs[0].imgs[0], 'data:image/jpeg;base64,foto-uno');
+
+  const otra = MINI_JPEG.replace('/9j/', '/9j/');
+  const guardada = await json(await llamar(store, `/api/pedidos/${enCurso.cuerpo.id}/miniatura`, {
+    method: 'PUT', token: empleado, body: { miniatura: otra },
+  }));
+  assert.equal(guardada.status, 200);
+  assert.equal(guardada.cuerpo.miniatura, otra);
+  const persistido = await store.obtenerPedido(enCurso.cuerpo.id, true);
+  assert.equal(persistido.miniatura, otra);
+  assert.equal(persistido.items[0].bs[0].imgs[0], 'data:image/jpeg;base64,foto-uno');
+  assert.equal(persistido.mockups[0], 'data:image/jpeg;base64,mock-uno');
+  assert.equal(persistido.notas, '');
+});
+
+test('D1 guarda y lee miniaturas sin meterlas en el listado', async () => {
+  const { db, store } = await crearD1Local();
+  const creado = await store.guardarPedido(pedidoBase({ miniatura: MINI_JPEG }));
+  assert.equal(creado.miniatura, MINI_JPEG);
+  const lista = await store.listar();
+  assert.equal(Object.prototype.hasOwnProperty.call(lista.pedidos[0], 'miniatura'), false);
+  const miniaturas = await store.listarMiniaturas({ enCurso: true });
+  assert.equal(miniaturas.length, 1);
+  assert.equal(miniaturas[0].id, creado.id);
+  assert.equal(miniaturas[0].miniatura, MINI_JPEG);
+
+  await store.guardarPedido({
+    ...creado,
+    estado: 'En taller',
+    imagenesCargadas: false,
+    mockups: [],
+    items: creado.items.map(item => ({ ...item, bs: item.bs.map(bordado => ({ ...bordado, imgs: [] })) })),
+  });
+  const persistido = await store.obtenerPedido(creado.id, true);
+  assert.equal(persistido.miniatura, MINI_JPEG);
+  assert.equal(persistido.items[0].bs[0].imgs[0], 'data:image/jpeg;base64,foto-uno');
+
+  await store.guardarMiniatura(creado.id, '');
+  assert.equal((await store.listarMiniaturas({ enCurso: true }))[0].miniatura, '');
+  const lecturas = db.consultas.filter(item => /FROM pedidos/i.test(item.sql) && /miniatura/i.test(item.sql));
+  assert.ok(lecturas.some(item => /SELECT p\.numero AS id, p\.miniatura FROM pedidos/i.test(item.sql)));
+  const listado = db.consultas.filter(item => /FROM pedidos p/i.test(item.sql) && /ORDER BY p\.numero DESC/i.test(item.sql));
+  assert.equal(listado.some(item => /miniatura/i.test(item.sql)), false);
+});
+
