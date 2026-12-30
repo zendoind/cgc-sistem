@@ -15,6 +15,8 @@ const tipos = {
   '.js': 'text/javascript; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
+  '.webp': 'image/webp',
+  '.jpg': 'image/jpeg',
 };
 const raiz = normalize(new URL('..', import.meta.url).pathname);
 const puerto = Number(process.env.PORT || 4173);

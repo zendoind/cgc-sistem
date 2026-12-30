@@ -261,6 +261,8 @@ test('una cotización ya vinculada no crea otro pedido ni deja uno vacío', asyn
   assert.equal(lista.cuerpo.pedidos[0].cliente, 'María Pérez');
   assert.equal(lista.cuerpo.pedidos[0].items.length, 1);
   assert.equal(lista.cuerpo.pedidos[0].imagenesCargadas, false);
+  assert.equal(Object.prototype.hasOwnProperty.call(lista.cuerpo.pedidos[0], 'imagenesArchivadas'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(lista.cuerpo.pedidos[0], 'miniatura'), false);
   assert.deepEqual(lista.cuerpo.pedidos[0].mockups, []);
   assert.deepEqual(lista.cuerpo.pedidos[0].items[0].bs[0].imgs, []);
   assert.equal((await json(await llamar(store, '/api/cotizaciones/' + cot.cuerpo.numero, { token: dueno }))).cuerpo.estado, 'convertida');
@@ -409,11 +411,13 @@ test('el SQL deja la base cerrada para anon y authenticated', async () => {
   assert.match(nueva, /medio_pago_final/);
   assert.match(nueva, /publicacion_marketplace/);
   assert.doesNotMatch(nueva, /drop table|drop column|delete from/i);
-  const publicados = await Promise.all(['index.html', 'cotizaciones.js', 'cgc-api.js'].map(archivo => readFile(new URL(`../${archivo}`, import.meta.url), 'utf8')));
+  const publicados = await Promise.all(['index.html', 'app.js', 'cotizaciones.js', 'cgc-api.js'].map(archivo => readFile(new URL(`../${archivo}`, import.meta.url), 'utf8')));
   for (const fuente of publicados) assert.doesNotMatch(fuente, /zendo|sb_secret|service_role/i);
-  const pagina = publicados[0];
+  const pagina = publicados[0] + '\n' + publicados[1];
   assert.doesNotMatch(pagina, /setInterval\(\(\)=>\{if\(document\.visibilityState==='visible'\)refrescarNube\(\)\},4000\)/);
   assert.match(pagina, /visibilitychange/);
+  assert.doesNotMatch(publicados[0], /xlsx\.full\.min\.js/);
+  assert.match(publicados[1], /asegurarPlanilla/);
   assert.match(pagina, /usarLista\('entregados',20\)/);
   assert.match(pagina, /imagenesCargadas:true/);
   assert.match(pagina, /Cargando datos/);
