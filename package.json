@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "mkdir -p public && cp index.html cotizaciones.css cotizaciones.js cgc-api.js planilla-browser.js _headers public/ && cp functions/lib/planilla.js public/planilla.js && cp node_modules/xlsx/dist/xlsx.full.min.js public/xlsx.full.min.js",
+    "build": "node scripts/build.mjs",
     "dev": "node scripts/dev-server.mjs",
     "pages": "npm run build && wrangler pages dev public --port 8788",
     "test": "node --test scripts/test-api.mjs scripts/test-planilla.mjs"
@@ -13,6 +13,7 @@
     "xlsx": "0.18.5"
   },
   "devDependencies": {
+    "esbuild": "0.25.12",
     "wrangler": "4.171.0"
   }
 }

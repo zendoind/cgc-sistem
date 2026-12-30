@@ -6,9 +6,14 @@ Sitio estático + Pages Function `/api`. El navegador no habla con D1: `cgc-api.
 
 | Archivo | Rol |
 | --- | --- |
-| `index.html` | UI de pedidos, lista, entregados, finanzas, importación, exportación |
+| `index.html` | Cáscara HTML. El CSS y el JS de la UI van en archivos aparte |
+| `estilos.css` | Estilos de pedidos, lista, finanzas y panel |
+| `app.js` | UI de pedidos, lista, entregados, finanzas, importación, exportación |
 | `cgc-api.js` | Cliente `/api` y sesión en memoria |
-| `cotizaciones.js` | Alta/edición de cotizaciones |
+| `cotizaciones.js` | Alta/edición de cotizaciones (`defer`) |
+| `logo.webp` | Logo 192×192 para encabezado, login, favicon y comprobantes |
+| `planilla-browser.js` | Lector de Excel en el navegador; se carga solo al importar |
+| `scripts/build.mjs` | `npm run build`: minifica, versiona con hash y escribe `public/` |
 | `functions/lib/handler.mjs` | Auth, validación, roles, rutas |
 | `functions/lib/pedido-items.mjs` | Repara prendas/bordados faltantes y alias `prendas`/`lineas` |
 | `functions/lib/store-d1.mjs` | Persistencia D1 (`pedido_prendas`, `pedido_bordados`) |
@@ -17,7 +22,15 @@ Sitio estático + Pages Function `/api`. El navegador no habla con D1: `cgc-api.
 | `migrations/0002_miniatura_pedidos.sql` | Columna aditiva `pedidos.miniatura` |
 | `scripts/test-api.mjs` | Pruebas de API |
 
-## `index.html`
+## Carga y caché
+
+- `npm run build` minifica JS/CSS, pone hash en el nombre (`/assets/app.<hash>.js`, etc.) y reescribe `index.html`.
+- `_headers`: `/assets/*` con `Cache-Control: public, max-age=31536000, immutable`. `index.html`, `/` y `/cotizaciones` van con `no-cache`. `/api/*` sigue en `no-store`.
+- Cloudflare Pages ya sirve Brotli/gzip. El ahorro de egreso en visitas repetidas viene de no volver a bajar los assets versionados.
+- `xlsx.full.min.js`, `planilla.js` y `planilla-browser.js` no entran en la carga inicial: se piden al pulsar **Importar Excel** o al elegir un `.xlsx`.
+- Las listas de pedidos en curso y entregados no se vuelven a pintar si el HTML no cambió. `refrescarNube()` no repinta si `/api/datos` devolvió lo mismo.
+
+## `index.html` / `app.js`
 
 - Login y `boot()`: muestra `Cargando datos…`, carga `/api/datos` una vez y solo vuelve a pedirla si `subirLocales()` subió pedidos o costos.
 - Formulario `#items` / `$('save')`: crea o edita un pedido (`imagenesCargadas: true`). Antes de guardar recomprime fotos (JPEG, lado máx. 1100 px, calidad 0.72) y avisa si el JSON sigue pesado. También arma `miniatura` (JPEG, lado máx. 180 px, calidad 0.6) con el primer mockup o, si no hay, la primera foto de bordado.
@@ -35,7 +48,7 @@ Sitio estático + Pages Function `/api`. El navegador no habla con D1: `cgc-api.
 2. `completarCuerpoPedido`: si el pedido ya existe y llegan `items` vacíos o sin bordados, reusa lo guardado, la cotización vinculada o un bordado mínimo. Un pedido **nuevo** sin prendas sigue siendo 400 `El pedido necesita al menos una prenda.` Lee el pedido previo **sin fotos**, salvo que haya que reconstruir ítems y el PUT traiga `imagenesCargadas: true`.
 3. `validarPedido`: cliente, 1–30 prendas, cada una con al menos un bordado, Marketplace, totales, Entregado ⇒ pagado.
 4. `store.guardarPedido`: actualiza cabecera. Si `imagenesCargadas === false`, no pisa fotos ni miniatura; si faltaban prendas/bordados, los completa.
-5. Listado `GET /api/datos`: sin imágenes, **sin** miniaturas, **con** `items`. El detalle sí trae fotos.
+5. Listado `GET /api/datos`: sin imágenes, **sin** miniaturas, **sin** `imagenesArchivadas`, **con** `items`. El detalle sí trae fotos. Finanzas, el panel, el buscador de entregados y **Exportar copia** siguen necesitando todos los pedidos, así que el listado no pagina entregados.
 
 ## Miniaturas y egreso
 

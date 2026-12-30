@@ -79,25 +79,17 @@ function miniaturaValida(valor, { permitirVacia = true } = {}) {
 }
 
 function pedidoSinImagenes(pedido) {
-  const fecha = pedido?.fecha;
-  let archivadas = pedido?.imagenesArchivadas === true;
-  if (pedido?.imagenesArchivadas == null && /^\d{4}-\d{2}-\d{2}$/.test(fecha || '')) {
-    const [anio, mes, dia] = fecha.split('-').map(Number);
-    const [hoyAnio, hoyMes, hoyDia] = hoyTucuman().split('-').map(Number);
-    const dias = Math.round((Date.UTC(hoyAnio, hoyMes - 1, hoyDia) - Date.UTC(anio, mes - 1, dia)) / 86400000);
-    archivadas = dias > 14;
-  }
   const copia = {
     ...pedido,
     mockups: [],
     imagenesCargadas: false,
-    imagenesArchivadas: archivadas,
     items: (pedido.items || []).map(item => ({
       ...item,
       bs: (item.bs || []).map(bordado => ({ ...bordado, imgs: [] })),
     })),
   };
   delete copia.miniatura;
+  delete copia.imagenesArchivadas;
   return copia;
 }
 
